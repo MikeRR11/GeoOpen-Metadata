@@ -21,6 +21,7 @@ TIPOS = {
                [("Insumos", "*.tif *.tiff *.gpkg *.gdbtable"), _TODOS]),
     "xml": ("Seleccionar el archivo XML", [("XML", "*.xml")]),
     "carpeta": ("Seleccionar la carpeta de salida", []),
+    "carpeta_xml": ("Seleccionar la carpeta con los XML", []),
 }
 
 

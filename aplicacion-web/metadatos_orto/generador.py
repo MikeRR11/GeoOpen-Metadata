@@ -11,7 +11,8 @@ from .constructor import Contexto, construir, serializar
 from .divipola import Ubicacion, resolver
 from .limite import InfoLimite, leer_limite, solapa_con_raster
 from .miniatura import MiniaturaRequiereConfirmacion, generar_miniatura
-from .modelos import Solicitud
+from . import sistema
+from .modelos import PROPOSITO_TOOLBOX, Solicitud
 from .raster import InfoRaster, leer_raster
 from .validador import Reporte, validar_xml
 
@@ -58,10 +59,10 @@ def _version_epsg() -> str | None:
 
 
 def ajustar_a_proyecto(u: Ubicacion, limite: InfoLimite, advertencias: list[str]) -> tuple[InfoLimite, list[str]]:
-    """En una ubicación de tipo proyecto el sistema local no es un defecto y el área se da en ese sistema."""
+    """En una ubicación de tipo proyecto el área se da en el sistema local del proyecto."""
     if not u.es_proyecto:
         return limite, advertencias
-    advertencias = [a for a in advertencias if "se esperaba EPSG" not in a and "se reproyectó para calcular el área" not in a]
+    advertencias = [a for a in advertencias if "se reproyectó para calcular el área" not in a]
     if limite.area_nativa_ha:
         limite = replace(limite, area_ha=limite.area_nativa_ha)
     return limite, advertencias
@@ -114,19 +115,18 @@ def proponer(s: Solicitud) -> Propuesta:
         titulo=textos.titulo(ubicacion, raster.gsd_cm, s.fecha_vuelo),
         resumen=textos.resumen(ubicacion, raster.gsd_cm, limite.area_ha, s.sensor, s.fecha_vuelo, s.fecha_vuelo_fin, escala,
                                raster.crs_descripcion),
-        declaracion=textos.declaracion_linaje(nombre, ubicacion, raster.gsd_cm, limite.area_ha, s.sensor,
-                                              s.fecha_vuelo, s.fecha_vuelo_fin, raster.crs_nombre, raster.epsg,
-                                              raster.crs_descripcion),
+        declaracion=(textos.declaracion_calidad_igac(
+            "orto", nombre, ubicacion,
+            f"la cual cuenta con un GSD de {textos.gsd_texto(raster.gsd_cm)} cm y un área de {textos.numero(limite.area_ha)} hectáreas",
+            f"Los insumos fueron capturados con el sensor {s.sensor} {textos.periodo_vuelo(s.fecha_vuelo, s.fecha_vuelo_fin)}.",
+            sistema.frase(raster.crs_nombre, raster.epsg, raster.crs_descripcion), raster.epsg) if s.declarar_cumplimiento else
+            textos.declaracion_linaje(nombre, ubicacion, raster.gsd_cm, limite.area_ha, s.sensor, s.fecha_vuelo,
+                                      s.fecha_vuelo_fin, raster.crs_nombre, raster.epsg, raster.crs_descripcion)
+            + (" " + textos.nota_sistema(raster.epsg, sistema.frase(raster.crs_nombre, raster.epsg, raster.crs_descripcion), ubicacion.es_proyecto)).rstrip()),
         escala=textos.escala_texto(escala) if escala else None, escala_denominador=escala,
         nombres_bandas=nombres, ciclos_compresion=ciclos, advertencias=adv,
-        proposito=proposito_efectivo(s, ubicacion),
+        proposito=proposito_efectivo(s, ubicacion, PROPOSITO_TOOLBOX),
     )
-
-
-def _nombre_archivo(nombre: str) -> str:
-    """Orto10_15759006_20250225 -> Orto10_Metadato_15759006_20250225 (convención del toolbox)."""
-    partes = nombre.split("_", 1)
-    return f"{partes[0]}_Metadato_{partes[1]}" if len(partes) == 2 else f"{nombre}_Metadato"
 
 
 def preparar_carpeta(ruta: str) -> Path:
@@ -149,7 +149,7 @@ def generar(s: Solicitud) -> Resultado:
     p = proponer(s)
     s = s.model_copy(update={"proposito": p.proposito})
     adv = list(p.advertencias)
-    base = _nombre_archivo(p.nombre)
+    base = textos.nombre_metadato(p.nombre)
     ruta_xml = carpeta / f"{base}.xml"
 
     ruta_miniatura = None

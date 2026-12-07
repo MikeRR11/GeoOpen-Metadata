@@ -1,4 +1,4 @@
-"""Metadato ISO 19139 de un Modelo Digital de Terreno (MDT).
+"""Metadato ISO 19139 de un modelo digital de elevación: de terreno (MDT) o de superficie (MDS).
 
 Reutiliza el constructor de la ortoimagen (el MDT también es un ráster georrectificado) y ajusta
 lo propio del producto: nombre `MDT{malla}_{DIVIPOLA}_{AAAAMMDD}`, textos, forma de presentación,
@@ -20,7 +20,7 @@ from .. import modelos, textos
 from ..constructor import NSMAP, Contexto, construir, serializar
 from ..divipola import Ubicacion, resolver
 from .. import sistema
-from ..generador import (ErrorEntrada, Propuesta, Resultado, _nombre_archivo, _version_epsg, ajustar_a_proyecto,
+from ..generador import (ErrorEntrada, Propuesta, Resultado, _version_epsg, ajustar_a_proyecto,
                          nombre_de_archivo, preparar_carpeta, proposito_efectivo)
 from ..limite import leer_limite, solapa_con_raster
 from ..miniatura import MiniaturaRequiereConfirmacion, generar_miniatura
@@ -37,6 +37,24 @@ PROPOSITO = (
     "análisis espacial, entre otros."
 )
 PALABRAS_CLAVE = ["Modelo Digital de Terreno", "MDT", "Topografía", "Cartografía Básica"]
+PALABRAS_CLAVE_MDS = ["Modelo Digital de Superficie", "MDS", "DSM", "Modelo digital de elevación", "Elevación"]
+PROPOSITO_MDS = (
+    "Servir como insumo básico para el análisis de la superficie y sus elementos (vegetación, construcciones y estructuras), "
+    "cálculo de alturas y volúmenes, estudios de obstrucciones, planificación y análisis espacial, entre otros."
+)
+USOS_PROYECTO = ", incluyendo análisis topográficos, cálculo de volúmenes, perfiles, curvas de nivel y modelamiento hidrológico"
+# Lo que cambia entre los dos modelos.
+MODELOS = {
+    "mdt": {"nombre": "Modelo Digital de Terreno", "sigla": "MDT",
+            "representa": "la elevación del terreno desnudo, sin vegetación, construcciones ni otros elementos sobre la superficie",
+            "lidar": "los puntos de la nube LiDAR clasificados como suelo, depurados de ruido e interpolados a una rejilla regular",
+            "banda": "Elevación del terreno en metros", "proposito": PROPOSITO},
+    "mds": {"nombre": "Modelo Digital de Superficie", "sigla": "MDS",
+            "representa": "la elevación de la primera superficie reflejada, incluyendo vegetación, construcciones, estructuras "
+                          "y demás elementos sobre el terreno",
+            "lidar": "la nube de puntos LiDAR, a partir de los primeros retornos y las clases depuradas de ruido",
+            "banda": "Elevación de la superficie en metros", "proposito": PROPOSITO_MDS},
+}
 
 
 def categorias_por_defecto() -> list[str]:
@@ -47,15 +65,48 @@ def categorias_por_defecto() -> list[str]:
 class Solicitud(modelos.Solicitud):
     """Entradas del formulario de MDT: las de la ortoimagen más lo propio del modelo de elevación."""
 
+    modelo: str = Field(default="mdt", pattern="^(mdt|mds)$")
     puntos_lidar: bool = False  # True = generado con puntos LIDAR; False = a partir de imágenes
     estadisticas: bool = True  # calcular elevación mínima y máxima si el ráster no las trae
     proposito: str = PROPOSITO
     palabras_clave: list[str] = Field(default_factory=lambda: list(PALABRAS_CLAVE))
     categorias: list[str] = Field(default_factory=lambda: ["elevation", "boundaries", "environment", "geoscientificInformation", "imageryBaseMapsEarthCover", "location", "planningCadastre"])
     triangulacion: bool = False
+    calibracion_radiometrica: bool = False
+    calibracion_camara: bool = False
+
+
+class SolicitudMds(Solicitud):
+    """Modelo de superficie: las mismas entradas con sus propios valores por defecto."""
+
+    modelo: str = Field(default="mds", pattern="^mds$")
+    proposito: str = PROPOSITO_MDS
+    palabras_clave: list[str] = Field(default_factory=lambda: list(PALABRAS_CLAVE_MDS))
 
 
 # ------------------------------------------------------------------ textos
+def resolucion_texto(malla_m: float) -> str:
+    """0.25 -> '25 cm'; 2.0 -> '2 m' (como se titulan los modelos de un proyecto)."""
+    return f"{textos.gsd_texto(malla_m * 100)} cm" if malla_m < 1 else f"{malla_texto(malla_m)} m"
+
+
+def resumen_modelo(modelo: str, u: Ubicacion, malla_m: float, area_ha: float, sensor: str, puntos_lidar: bool, inicio: date,
+                   fin: date | None, escala: int | None, sistema_local: str | None, rango: tuple | None) -> str:
+    """Redacción para el MDS y para los modelos de un proyecto: define el producto, su insumo y sus elevaciones."""
+    m = MODELOS[modelo]
+    origen = m["lidar"] if puntos_lidar else "imágenes aéreas mediante correlación fotogramétrica"
+    alturas = f" y sus elevaciones varían entre {textos.numero(rango[0])} m y {textos.numero(rango[1])} m" if rango else ""
+    aplicable = f" Es aplicable para cartografía a escala {textos.escala_texto(escala)}." if escala else ""
+    return (
+        f"{m['nombre']} ({m['sigla']}) en formato ráster que representa {m['representa']}. Fue generado a partir de {origen}, "
+        f"con una resolución espacial de {resolucion_texto(malla_m)}. "
+        f"Este producto contiene información {textos.ubicacion_frase(u)}, República de Colombia. "
+        f"Tiene un área de {textos.numero(area_ha)} hectáreas{alturas}.{aplicable} "
+        f"Los insumos fueron capturados con el sensor {sensor} {textos.periodo_vuelo(inicio, fin)}."
+        + textos.frase_sistema_local(sistema_local)
+    )
+
+
 def malla_texto(malla_m: float) -> str:
     """1.0 -> '1'; 0.5 -> '0,5'."""
     return str(int(round(malla_m))) if abs(malla_m - round(malla_m)) < 0.005 else textos.numero(malla_m, 2).rstrip("0")
@@ -68,14 +119,15 @@ def escala_por_malla(malla_m: float) -> int | None:
     return None
 
 
-def nombre_producto(malla_m: float, divipola: str, fecha: date) -> str:
+def nombre_producto(malla_m: float, divipola: str, fecha: date, sigla: str = "MDT") -> str:
     malla = malla_texto(malla_m).replace(",", "p")
-    return f"MDT{malla}_{divipola}_{fecha:%Y%m%d}"
+    return f"{sigla}{malla}_{divipola}_{fecha:%Y%m%d}"
 
 
-def titulo(u: Ubicacion, malla_m: float, fecha: date) -> str:
-    partes = ["Modelo Digital de Terreno", *textos.partes_ubicacion(u)]
-    partes += [f"Malla {malla_texto(malla_m)} m", f"Año {fecha.year}"]
+def titulo(u: Ubicacion, malla_m: float, fecha: date, modelo: str = "mdt") -> str:
+    partes = [MODELOS[modelo]["nombre"], *textos.partes_ubicacion(u)]
+    resolucion = f"Resolución {resolucion_texto(malla_m)}" if u.es_proyecto else f"Malla {malla_texto(malla_m)} m"
+    partes += [resolucion, f"Año {fecha.year}"]
     return ". ".join(partes)
 
 
@@ -103,11 +155,11 @@ def resumen(u: Ubicacion, malla_m: float, area_ha: float, sensor: str, puntos_li
 
 def declaracion_linaje(nombre: str, u: Ubicacion, malla_m: float, area_ha: float, sensor: str, puntos_lidar: bool,
                        inicio: date, fin: date | None, crs_nombre: str, epsg: int | None,
-                       sistema_local: str | None = None) -> str:
+                       sistema_local: str | None = None, modelo: str = "mdt") -> str:
     """Declaración neutra: describe el producto sin afirmar aprobaciones que nadie ha dado."""
     crs = sistema.frase(crs_nombre, epsg, sistema_local)
     return (
-        f"Modelo Digital de Terreno {nombre} {textos.ubicacion_frase(u)}, con una malla de {malla_texto(malla_m)} "
+        f"{MODELOS[modelo]['nombre']} {nombre} {textos.ubicacion_frase(u)}, con una malla de {malla_texto(malla_m)} "
         f"{_unidad(malla_m)} y una extensión de {textos.numero(area_ha)} hectáreas, generado a partir de "
         f"{_insumo(puntos_lidar)} {sensor} {textos.periodo_vuelo(inicio, fin)}. "
         f"El producto está referido al sistema de referencia {crs}."
@@ -161,7 +213,7 @@ def proponer(s: Solicitud) -> Propuesta:
     ubicacion = resolver(s.departamento, s.municipio, s.centro_poblado, s.proyecto, s.tipo_proyecto)
     limite, adv = ajustar_a_proyecto(ubicacion, limite, list(raster.advertencias) + list(limite.advertencias))
     if not raster.crs_proyectado:
-        raise ErrorEntrada("El MDT debe estar en un sistema de referencia proyectado (metros) para conocer el tamaño de la malla.")
+        raise ErrorEntrada(f"El {MODELOS[s.modelo]['sigla']} debe estar en un sistema de referencia proyectado (metros) para conocer el tamaño de la malla.")
     if raster.bandas and np.dtype(raster.bandas[0].tipo).kind == "u" and raster.bandas[0].bits <= 8:
         adv.append("El ráster es de 8 bits sin signo: revise que sea un modelo de elevación y no una imagen.")
 
@@ -170,28 +222,45 @@ def proponer(s: Solicitud) -> Propuesta:
     if s.fecha_vuelo_fin and s.fecha_vuelo_fin < s.fecha_vuelo:
         raise ErrorEntrada("La fecha final de captura es anterior a la inicial.")
     if solapa_con_raster(limite, raster.epsg, raster.limites) is False:
-        adv.append("El polígono límite no se superpone con la extensión del MDT: revise que correspondan al mismo proyecto.")
+        adv.append("El polígono límite no se superpone con la extensión del modelo: revise que correspondan al mismo proyecto.")
 
     malla = raster.gsd_cm / 100
     nombre = s.nombre_producto.strip() or (nombre_de_archivo(s.raster) if ubicacion.es_proyecto else
-                                           nombre_producto(malla, ubicacion.codigo, s.fecha_vuelo))
+                                           nombre_producto(malla, ubicacion.codigo, s.fecha_vuelo, MODELOS[s.modelo]["sigla"]))
     escala = s.escala or escala_por_malla(malla)
     if escala is None:
         adv.append(f"La malla ({malla_texto(malla)} m) supera la tabla de escalas; no se declara escala aplicable.")
     raster = _raster_de_elevacion(raster, s.estadisticas, adv)
 
+    banda = raster.bandas[0] if raster.bandas else None
+    rango = (banda.minimo, banda.maximo) if banda and banda.minimo is not None else None
+    if s.modelo == "mdt" and not ubicacion.es_proyecto:
+        texto = resumen(ubicacion, malla, limite.area_ha, s.sensor, s.puntos_lidar, s.fecha_vuelo, s.fecha_vuelo_fin, escala,
+                        raster.crs_descripcion)
+    else:
+        texto = resumen_modelo(s.modelo, ubicacion, malla, limite.area_ha, s.sensor, s.puntos_lidar, s.fecha_vuelo,
+                               s.fecha_vuelo_fin, escala, raster.crs_descripcion, rango)
+    general = MODELOS[s.modelo]["proposito"]
+    proposito = proposito_efectivo(s, ubicacion, general)
+    if ubicacion.es_proyecto and proposito == textos.proposito_proyecto(ubicacion):
+        proposito = proposito.replace(", así como", USOS_PROYECTO + ", así como")
+
     return Propuesta(
         raster=raster, limite=limite, ubicacion=ubicacion, nombre=nombre,
-        titulo=titulo(ubicacion, malla, s.fecha_vuelo),
-        resumen=resumen(ubicacion, malla, limite.area_ha, s.sensor, s.puntos_lidar, s.fecha_vuelo, s.fecha_vuelo_fin, escala,
-                        raster.crs_descripcion),
-        declaracion=declaracion_linaje(nombre, ubicacion, malla, limite.area_ha, s.sensor, s.puntos_lidar,
-                                       s.fecha_vuelo, s.fecha_vuelo_fin, raster.crs_nombre, raster.epsg,
-                                       raster.crs_descripcion),
+        titulo=titulo(ubicacion, malla, s.fecha_vuelo, s.modelo),
+        resumen=texto,
+        declaracion=(textos.declaracion_calidad_igac(
+            s.modelo, nombre, ubicacion,
+            f"el cual cuenta con una resolución espacial de {resolucion_texto(malla)} y un área de {textos.numero(limite.area_ha)} hectáreas",
+            f"El modelo se generó a partir de {_insumo(s.puntos_lidar)} {s.sensor} {textos.periodo_vuelo(s.fecha_vuelo, s.fecha_vuelo_fin)}.",
+            sistema.frase(raster.crs_nombre, raster.epsg, raster.crs_descripcion), raster.epsg) if s.declarar_cumplimiento else
+            declaracion_linaje(nombre, ubicacion, malla, limite.area_ha, s.sensor, s.puntos_lidar, s.fecha_vuelo,
+                               s.fecha_vuelo_fin, raster.crs_nombre, raster.epsg, raster.crs_descripcion, s.modelo)
+            + (" " + textos.nota_sistema(raster.epsg, sistema.frase(raster.crs_nombre, raster.epsg, raster.crs_descripcion), ubicacion.es_proyecto)).rstrip()),
         escala=textos.escala_texto(escala) if escala else None, escala_denominador=escala,
         nombres_bandas=[b.nombre for b in raster.bandas],
         ciclos_compresion=s.ciclos_compresion if s.ciclos_compresion is not None else (1 if raster.compresion_con_perdida else 0),
-        advertencias=adv, proposito=proposito_efectivo(s, ubicacion, PROPOSITO),
+        advertencias=adv, proposito=proposito,
     )
 
 
@@ -212,11 +281,11 @@ def _adaptar(raiz, s: Solicitud) -> None:
         forma.text = "modelDigital"
     vista = uno(".//gmd:graphicOverview/gmd:MD_BrowseGraphic/gmd:fileDescription/gco:CharacterString")
     if vista is not None:
-        vista.text = "Vista previa del modelo digital de terreno"
+        vista.text = f"Vista previa del {MODELOS[s.modelo]['nombre'].lower()}"
 
     atributo = uno(".//gmd:MD_ImageDescription/gmd:attributeDescription/gco:RecordType")
     if atributo is not None:
-        atributo.text = "Elevación del terreno en metros"
+        atributo.text = MODELOS[s.modelo]["banda"]
     contenido = uno(".//gmd:MD_ImageDescription/gmd:contentType/gmd:MD_CoverageContentTypeCode")
     if contenido is not None:
         contenido.set("codeListValue", "physicalMeasurement")
@@ -240,7 +309,7 @@ def generar(s: Solicitud) -> Resultado:
     p = proponer(s)
     s = s.model_copy(update={"proposito": p.proposito})
     adv = list(p.advertencias)
-    base = _nombre_archivo(p.nombre)
+    base = textos.nombre_metadato(p.nombre)
     ruta_xml = carpeta / f"{base}.xml"
 
     ruta_miniatura = None

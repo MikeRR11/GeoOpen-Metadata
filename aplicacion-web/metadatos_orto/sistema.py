@@ -42,6 +42,8 @@ def describir(crs) -> str | None:
     """'proyección Transversa de Mercator sobre SIRGAS 2000 (latitud de origen 4,56°, meridiano central …)'."""
     try:
         crs = crs if isinstance(crs, pyproj.CRS) else pyproj.CRS.from_user_input(crs)
+        if crs.is_bound:  # WKT con TOWGS84: la proyección está en el sistema de origen, no en la transformación
+            crs = crs.source_crs
         if not crs.is_projected or crs.coordinate_operation is None:
             return None
         op = crs.coordinate_operation

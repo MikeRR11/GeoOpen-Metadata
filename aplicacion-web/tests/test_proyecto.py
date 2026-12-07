@@ -80,7 +80,7 @@ def test_frases_de_proyecto():
     sin_tipo = resolver("25", "25279", "", "la vía Fómeque - Choachí", "")
     assert textos.ubicacion_frase(sin_tipo).startswith("del proyecto en la vía Fómeque - Choachí, ")
     assert textos.titulo(sin_tipo, 10, __import__("datetime").date(2026, 1, 1)).startswith(
-        "Ortoimagen. Proyecto. Vía Fómeque - Choachí. Departamento de Cundinamarca")
+        "Ortoimagen. Proyecto Vía Fómeque - Choachí. Departamento de Cundinamarca")
     assert [textos.gsd_texto(v) for v in (10, 2.81, 7.5, 12.34, 5.0)] == ["10", "2,81", "7,5", "12,3", "5"]
 
 
@@ -90,13 +90,15 @@ def test_ortoimagen_de_proyecto(datos_proyecto):
     assert r.reporte.valido and r.reporte.valido_xsd
     # El producto conserva el nombre de su archivo y el sistema local no es un defecto.
     assert p.nombre == "OFM_Chingaza_PTL_TIFF" and r.ruta_xml.name == "OFM_Metadato_Chingaza_PTL_TIFF.xml"
-    assert not [a for a in r.advertencias if "EPSG" in a or "reproyectó" in a]
+    assert not [a for a in r.advertencias if "reproyectó" in a]
+    assert [a for a in r.advertencias if "Resolución IGAC 471" in a]
     assert p.titulo == ("Ortoimagen. Proyecto de ingeniería. Portal de salida del túnel Guatiquía, Chingaza. "
                         "Departamento de Cundinamarca. Municipio de Fómeque. GSD 2,81 cm. Año 2026")
     assert f"contiene información {FRASE}, República de Colombia." in p.resumen
     assert "sistema de referencia local del proyecto: proyección Transversa de Mercator sobre SIRGAS 2000" in p.resumen
-    assert p.declaracion.startswith(f"Ortoimagen OFM_Chingaza_PTL_TIFF {FRASE}")
-    assert "referido al sistema de referencia local del proyecto, proyección Transversa" in p.declaracion
+    assert f"la ortoimagen OFM_Chingaza_PTL_TIFF {FRASE}" in p.declaracion and "APROBADO" in p.declaracion
+    assert "por necesidad del proyecto se asignó el sistema local del proyecto, proyección Transversa" in p.declaracion
+    assert "con la Resolución IGAC 471 de 2020, salvo en el sistema de referencia" in p.declaracion
     # El área se da en el sistema del proyecto (plana), no reproyectada a Origen-Nacional.
     assert p.limite.area_ha == pytest.approx(280 * 0.0281 * 180 * 0.0281 / 10_000, rel=1e-9)
     assert p.limite.area_ha != pytest.approx(p.limite.area_geodesica_ha, rel=1e-6)
@@ -129,10 +131,11 @@ def test_mdt_de_proyecto(tmp_path, datos):
     p = r.propuesta
     assert r.reporte.valido and p.nombre == "MDT_Chingaza_PTL" and r.ruta_xml.name == "MDT_Metadato_Chingaza_PTL.xml"
     assert p.titulo == ("Modelo Digital de Terreno. Proyecto de ingeniería. Portal de salida del túnel Guatiquía, Chingaza. "
-                        "Departamento de Cundinamarca. Municipio de Fómeque. Malla 0,5 m. Año 2026")
+                        "Departamento de Cundinamarca. Municipio de Fómeque. Resolución 50 cm. Año 2026")
     assert f"contiene información {FRASE}" in p.resumen and "sistema de referencia local del proyecto" in p.resumen
     assert "seguimiento del proyecto de ingeniería en el portal" in _x(r.xml, "string(//gmd:purpose/gco:CharacterString)")
-    assert not [a for a in r.advertencias if "se esperaba EPSG" in a] and r.ruta_pdf.is_file()
+    assert [a for a in r.advertencias if "Resolución IGAC 471" in a] and r.ruta_pdf.is_file()
+    assert "con la Resolución IGAC 471 de 2020, salvo en el sistema de referencia" in p.declaracion and "referencia cumple" not in p.declaracion
 
 
 def test_gdb_de_proyecto(tmp_path, datos):
@@ -165,4 +168,19 @@ def test_proyecto_por_la_api(tmp_path, monkeypatch, datos_proyecto):
     assert a["limite"]["epsg"] is None and a["limite"]["area_nativa_ha"] > 0
     p = cliente.post("/api/proponer", json=datos_proyecto).json()
     assert p["nombre"] == "OFM_Chingaza_PTL_TIFF" and p["proposito"].startswith("Servir como insumo básico")
-    assert json.dumps(p["advertencias"], ensure_ascii=False).count("EPSG") == 0
+    assert "Resolución IGAC 471" in json.dumps(p["advertencias"], ensure_ascii=False)
+    assert "con la Resolución IGAC 471 de 2020, salvo en el sistema de referencia" in p["declaracion"]
+
+
+def test_sistema_local_con_towgs84():
+    from metadatos_orto import sistema
+    d = sistema.describir("+proj=tmerc +lat_0=4.5 +lon_0=-73.7 +k=1.0004 +x_0=1000000 +y_0=1000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +type=crs")
+    assert d.startswith("proyección Transversa de Mercator") and "meridiano central -73,7°" in d
+
+
+def test_solo_el_nombre_del_proyecto():
+    from metadatos_orto import textos
+    u = resolver("25", "25279", "", "Portal de salida")
+    assert textos.partes_ubicacion(u)[0] == "Proyecto Portal de salida" and textos.proyecto_frase(u) == "del proyecto Portal de salida"
+    u = resolver("25", "25279", "", "Proyecto Chingaza")
+    assert textos.partes_ubicacion(u)[0] == "Proyecto Chingaza" and textos.proyecto_frase(u) == "del proyecto Chingaza"

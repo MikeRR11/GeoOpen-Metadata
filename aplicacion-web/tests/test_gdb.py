@@ -114,6 +114,7 @@ def test_resumen_segun_modo_de_captura(datos_gdb):
     datos_gdb.update(modo_captura="digitalizacion_curvas", curva_indice=20, curva_intermedia=4)
     r = gdb.proponer(gdb.Solicitud(**datos_gdb))
     assert "intermedias cada 4 metros, curvas de nivel índice cada 20 metros" in r.resumen
+    r = gdb.proponer(gdb.Solicitud(**{**datos_gdb, "declarar_cumplimiento": False}))
     assert "APROBADO" not in r.declaracion and "2 capas" not in r.declaracion and "4 capas" in r.declaracion
 
 

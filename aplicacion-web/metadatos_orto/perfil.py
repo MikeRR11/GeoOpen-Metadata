@@ -40,3 +40,43 @@ def guardar(datos: dict) -> Path:
     ruta.parent.mkdir(parents=True, exist_ok=True)
     ruta.write_text(json.dumps(limpio, ensure_ascii=False, indent=2), encoding="utf-8")
     return ruta
+
+
+# ------------------------------------------------------------------ libreta de contactos
+def ruta_contactos() -> Path:
+    return carpeta_datos() / "contactos.json"
+
+
+def clave_contacto(c: dict) -> str:
+    """Cómo se reconoce un contacto en la lista: organización y, si la hay, la persona."""
+    return " · ".join(t for t in (str(c.get(k) or "").strip() for k in ("organizacion", "persona")) if t)
+
+
+def cargar_contactos() -> list[dict]:
+    try:
+        datos = json.loads(ruta_contactos().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [c for c in datos if isinstance(c, dict) and clave_contacto(c)] if isinstance(datos, list) else []
+
+
+def _escribir_contactos(lista: list[dict]) -> list[dict]:
+    lista = sorted(lista, key=lambda c: clave_contacto(c).lower())
+    ruta = ruta_contactos()
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(json.dumps(lista, ensure_ascii=False, indent=2), encoding="utf-8")
+    return lista
+
+
+def guardar_contacto(contacto: dict) -> list[dict]:
+    """Agrega el contacto o reemplaza el que tenga la misma organización y persona."""
+    if not str(contacto.get("organizacion") or "").strip():
+        raise ValueError("Escriba el nombre de la organización antes de guardar el contacto.")
+    clave = clave_contacto(contacto)
+    return _escribir_contactos([c for c in cargar_contactos() if clave_contacto(c) != clave] + [contacto])
+
+
+def quitar_contacto(clave: str) -> list[dict]:
+    """Saca un contacto de la libreta."""
+    return _escribir_contactos([c for c in cargar_contactos() if clave_contacto(c) != clave])
+

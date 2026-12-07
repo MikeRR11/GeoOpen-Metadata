@@ -85,6 +85,8 @@ def proyecto_frase(u: Ubicacion) -> str:
 
     Si el sitio se escribió con artículo ('el portal…') se enlaza con «en»; si es un nombre propio, va en aposición.
     """
+    if not u.tipo_proyecto and _normalizar(u.proyecto).removeprefix("el ").startswith("proyecto"):
+        return f"del {_inicial(nombre_proyecto(u), False)}"  # el nombre ya dice «Proyecto …»
     tipo = _inicial(u.tipo_proyecto, False) or "proyecto"
     con_articulo = u.proyecto.lower().startswith(_ARTICULOS)
     sitio = f"en {_inicial(u.proyecto, False)}" if con_articulo else u.proyecto
@@ -97,7 +99,11 @@ def partes_ubicacion(u: Ubicacion) -> list[str]:
     """Las partes de ubicación de un título: proyecto (si lo es), departamento, municipio y centro poblado."""
     partes = []
     if u.es_proyecto:
-        partes += [_inicial(u.tipo_proyecto, True) or "Proyecto", nombre_proyecto(u)]
+        nombre = nombre_proyecto(u)
+        if u.tipo_proyecto:
+            partes += [_inicial(u.tipo_proyecto, True), nombre]
+        else:
+            partes.append(nombre if _normalizar(nombre).startswith("proyecto") else f"Proyecto {nombre}")
     partes.append(f"Departamento {u.departamento}")
     if u.es_cabecera:
         if not _cabecera_redundante(u):
@@ -198,6 +204,61 @@ def declaracion_linaje(nombre: str, u: Ubicacion, gsd_cm: float, area_ha: float,
         f"{numero(area_ha)} hectáreas, generada a partir de imágenes capturadas con el sensor {sensor} "
         f"{periodo_vuelo(inicio, fin)}. El producto está referido al sistema de referencia {crs}."
     )
+
+
+# Elementos de calidad que declara el texto de los aplicativos del IGAC para cada producto:
+# (cómo se llama el producto, para qué productos es la especificación, parámetros que se cumplen)
+CALIDAD = {
+    "orto": ("la ortoimagen", "ortoimágenes",
+             "totalidad (omisión, comisión), exactitud en posición horizontal, consistencia lógica, consistencia temporal y formato"),
+    "mdt": ("el modelo digital de terreno", "modelos digitales de elevación",
+            "totalidad, consistencia lógica, consistencia temporal y formato"),
+    "mds": ("el modelo digital de superficie", "modelos digitales de elevación",
+            "totalidad, consistencia lógica, consistencia temporal y formato"),
+    "gdb": ("la base de datos vectorial", "bases de datos vectoriales",
+            "totalidad (omisión, comisión), consistencia lógica (topológica, conceptual, de formato y de dominio), "
+            "exactitud temática (clasificación de elementos, exactitud de atributos cualitativos y cuantitativos) y "
+            "exactitud temporal"),
+}
+
+
+def declaracion_calidad_igac(producto: str, nombre: str, u: Ubicacion, detalle: str, insumos: str, crs: str, epsg: int | None) -> str:
+    """Declaración de cumplimiento con la redacción de los registros del IGAC. La firma quien genera el metadato."""
+    objeto, plural, parametros = CALIDAD[producto]
+    lugar = ubicacion_frase(u)
+    return (
+        f"El aseguramiento de la calidad se realiza al 100% de los elementos contenidos en {objeto} {nombre} {lugar}, "
+        f"{detalle}. {insumos} Se verificó el cumplimiento de los parámetros de calidad para {plural} de la Especificación "
+        "Técnica 471-2020/529-2020/197-2022 en los elementos y subelementos de calidad, "
+        + (f"determinándose que el sistema de referencia cumple, ya que tiene asignado el sistema {crs}. Así mismo, cumple "
+           f"con los parámetros de {parametros}, lo cual permitió dar el concepto de APROBADO para {objeto} {lugar}."
+           if epsg == EPSG_ORIGEN_NACIONAL else
+           f"determinándose que cumple con los parámetros de {parametros} y con la Resolución IGAC 471 de 2020, salvo en el "
+           f"sistema de referencia, ya que {_motivo(u.es_proyecto)} el sistema {crs} y no MAGNA-SIRGAS / Origen-Nacional "
+           f"(EPSG:9377), lo cual permitió dar el concepto de APROBADO para {objeto} {lugar}.")
+    )
+
+
+EPSG_ORIGEN_NACIONAL = 9377
+
+
+def _motivo(es_proyecto: bool) -> str:
+    # La necesidad del proyecto solo se puede afirmar cuando la ubicación es de proyecto.
+    return "por necesidad del proyecto se asignó" if es_proyecto else "tiene asignado"
+
+
+def nota_sistema(epsg: int | None, crs: str, es_proyecto: bool) -> str:
+    """Nota para la declaración sin concepto de aprobación; vacía si el sistema es el de la Resolución 471."""
+    if epsg == EPSG_ORIGEN_NACIONAL:
+        return ""
+    return (f"En el sistema de referencia no se sigue la Resolución IGAC 471 de 2020, ya que {_motivo(es_proyecto)} el sistema "
+            f"{crs} y no MAGNA-SIRGAS / Origen-Nacional (EPSG:9377).")
+
+
+def nombre_metadato(nombre: str) -> str:
+    """Orto10_15759006_20250225 -> Orto10_Metadato_15759006_20250225: nombre del XML e identificador del recurso."""
+    partes = nombre.split("_", 1)
+    return f"{partes[0]}_Metadato_{partes[1]}" if len(partes) == 2 else f"{nombre}_Metadato"
 
 
 def descripcion_fuente(sensor: str, inicio: date, fin: date | None) -> str:

@@ -21,7 +21,7 @@ Catálogo GeoNetwork de la ICDE: <https://metadatos.icde.gov.co/geonetwork>. Sol
 | `21504396…` | Marsella, 5 cm, 2020 | **servicio** (`srv:SV_ServiceIdentification`) | fuera de alcance (ISO 19119) |
 | `6ba5e7e4…` | Córdoba (Bolívar), 50 cm, 2017 | **servicio** | fuera de alcance (ISO 19119) |
 
-Para repetir la validación: `python scripts/validar.py "referencia/*.xml"` o la pestaña «Validar un XML».
+Para repetir la validación: `python scripts/validar.py "referencia/*.xml"` o la pestaña «Abrir XML y PDF».
 
 Los 4 registros con errores usan el espacio de nombres de GML 3.1 (`http://www.opengis.net/gml`) en
 `gml:Point` y `gml:UnitDefinition`: corresponden a la exportación `ISO19139` de ArcGIS en lugar de

@@ -98,8 +98,8 @@ def leer_raster(ruta: str | os.PathLike) -> InfoRaster:
         epsg = ds.crs.to_epsg() or sistema.epsg_de(ds.crs.to_wkt())  # reconoce también el WKT de Esri
         if epsg != EPSG_ESPERADO:
             actual = f"es EPSG:{epsg}" if epsg else "no tiene código EPSG (sistema local)"
-            adv.append(f"El sistema de referencia {actual}; se esperaba EPSG:{EPSG_ESPERADO} (MAGNA-SIRGAS / "
-                       "Origen-Nacional). Si es el sistema propio de un proyecto, elija la ubicación de tipo proyecto.")
+            adv.append(f"El sistema de referencia {actual}, no MAGNA-SIRGAS / Origen-Nacional (EPSG:{EPSG_ESPERADO}): "
+                       "no está en línea con la Resolución IGAC 471 de 2020.")
         if not ds.crs.is_projected:
             adv.append("El sistema de referencia es geográfico (grados): el GSD no puede expresarse en centímetros.")
         try:

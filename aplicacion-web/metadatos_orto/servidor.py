@@ -17,7 +17,10 @@ from . import __version__, dialogo, divipola, igac, perfil
 from .generador import ErrorEntrada, generar, proponer
 from .limite import ErrorLimite, leer_limite, listar_capas
 from .miniatura import MiniaturaRequiereConfirmacion, puede_tardar
-from .modelos import Solicitud, opciones
+from .modelos import PROPOSITO_TOOLBOX, Solicitud, opciones
+from . import textos
+from .divipola import resolver
+from .modulo_pdf import ErrorPdf, pdf_desde_xml, pdf_en_lote
 from .productos import gdb as prod_gdb, mdt as prod_mdt, sensores
 from .raster import ErrorRaster, leer_raster
 from .validador import validar_xml
@@ -77,17 +80,25 @@ def _traducir_errores(fn):
 
 
 # ------------------------------------------------------------------ catálogos
+CAMPOS_PROCESAMIENTO = ("remuestreo", "triangulacion", "parametros_transformacion", "puntos_control",
+                        "calibracion_radiometrica", "calibracion_camara", "distorsion_pelicula", "distorsion_lente")
+
+
 @app.get("/api/opciones")
 def api_opciones():
     base = Solicitud.model_fields
     productos = {
         "orto": {"palabras_clave": base["palabras_clave"].get_default(call_default_factory=True),
-                 "categorias": base["categorias"].get_default(call_default_factory=True), "proposito": "",
+                 "categorias": base["categorias"].get_default(call_default_factory=True), "proposito": PROPOSITO_TOOLBOX,
                  "formato": "GeoTIFF"},
         "mdt": {"palabras_clave": list(prod_mdt.PALABRAS_CLAVE), "categorias": prod_mdt.categorias_por_defecto(),
                 "proposito": prod_mdt.PROPOSITO, "formato": "GeoTIFF"},
+        "mds": {"palabras_clave": list(prod_mdt.PALABRAS_CLAVE_MDS), "categorias": prod_mdt.categorias_por_defecto(),
+                "proposito": prod_mdt.PROPOSITO_MDS, "formato": "GeoTIFF"},
         "gdb": {"palabras_clave": [], "categorias": [], "formato": "", **prod_gdb.opciones()},
     }
+    for clave, modelo in (("orto", Solicitud), ("mdt", prod_mdt.Solicitud), ("mds", prod_mdt.SolicitudMds)):
+        productos[clave]["procesamiento"] = {n: modelo.model_fields[n].default for n in CAMPOS_PROCESAMIENTO}
     return {**opciones(), "version": __version__, "departamentos": divipola.departamentos(),
             "sensores": sensores(), "productos": productos}
 
@@ -127,6 +138,28 @@ def api_perfil():
 @app.put("/api/perfil")
 def api_guardar_perfil(datos: dict):
     return {"ruta": str(perfil.guardar(datos))}
+
+
+def _lista_contactos(lista: list[dict]) -> dict:
+    return {"contactos": [{"clave": perfil.clave_contacto(c), "datos": c} for c in lista]}
+
+
+@app.get("/api/contactos")
+def api_contactos():
+    return _lista_contactos(perfil.cargar_contactos())
+
+
+@app.put("/api/contactos")
+def api_guardar_contacto(datos: dict):
+    try:
+        return _lista_contactos(perfil.guardar_contacto(datos))
+    except ValueError as e:
+        raise ErrorApi(str(e)) from e
+
+
+@app.delete("/api/contactos")
+def api_quitar_contacto(clave: str):
+    return _lista_contactos(perfil.quitar_contacto(clave))
 
 
 # ------------------------------------------------------------------ rutas locales
@@ -251,6 +284,16 @@ def api_generar(s: Solicitud):
     return _respuesta(_traducir_errores(lambda: generar(s)))
 
 
+@app.post("/api/mds/proponer")
+def api_mds_proponer(s: prod_mdt.SolicitudMds):
+    return _calculado(_traducir_errores(lambda: prod_mdt.proponer(s)))
+
+
+@app.post("/api/mds/generar")
+def api_mds_generar(s: prod_mdt.SolicitudMds):
+    return _respuesta(_traducir_errores(lambda: prod_mdt.generar(s)))
+
+
 @app.post("/api/mdt/proponer")
 def api_mdt_proponer(s: prod_mdt.Solicitud):
     return _calculado(_traducir_errores(lambda: prod_mdt.proponer(s)))
@@ -372,38 +415,33 @@ class PeticionPdf(BaseModel):
 @app.post("/api/xml/pdf")
 def api_xml_pdf(p: PeticionPdf):
     """Genera solo el PDF a partir de un XML ya guardado (el metadato no se regenera)."""
-    from .pdf import NS, generar_pdf
     archivo = _archivo_xml(p.ruta)
-    contenido = archivo.read_bytes()
-    raiz = _raiz_xml(contenido)
-    if not raiz.tag.endswith("}MD_Metadata"):
-        raise ErrorApi("El archivo no es un metadato ISO 19139 (la raíz no es gmd:MD_Metadata).")
-    advertencias = []
-    vectorial = bool(raiz.xpath(".//gmd:spatialRepresentationType/gmd:MD_SpatialRepresentationTypeCode"
-                                "[@codeListValue='vector']", namespaces=NS))
-    insumo = None
-    if p.raster.strip():
-        leer = prod_gdb.leer_gdb if vectorial else leer_raster
-        insumo = _traducir_errores(lambda: leer(p.raster.strip()))
-    elif vectorial:
-        advertencias.append("No se indicó la GDB: el PDF no incluye su extensión en el sistema de coordenadas.")
-    else:
-        advertencias.append("No se indicó el ráster: el PDF no incluye sus propiedades "
-                            "ni la extensión en su sistema de coordenadas.")
-    nombres = raiz.xpath("string(.//gmd:graphicOverview/gmd:MD_BrowseGraphic/gmd:fileName/gco:CharacterString)",
-                         namespaces=NS).strip()
-    candidatas = [archivo.parent / Path(nombres).name] if nombres else []
-    candidatas.append(archivo.with_name(f"{archivo.stem}_miniatura.png"))
-    miniatura = next((c for c in candidatas if c.is_file() and c.suffix.lower() in {".png", ".jpg", ".jpeg"}), None)
     try:
-        if vectorial:
-            from .pdf_gdb import generar_pdf as generar_pdf_gdb
-            ruta_pdf = generar_pdf_gdb(contenido, archivo.with_suffix(".pdf"), insumo, miniatura)
-        else:
-            ruta_pdf = generar_pdf(contenido, archivo.with_suffix(".pdf"), insumo, miniatura)
-    except PermissionError as e:
-        raise ErrorApi("No se pudo escribir el PDF: ciérrelo si está abierto en otro programa.") from e
-    return {"ruta_pdf": str(ruta_pdf), "advertencias": advertencias, "con_miniatura": miniatura is not None}
+        return pdf_desde_xml(archivo, p.raster)
+    except ErrorPdf as e:
+        raise ErrorApi(str(e)) from e
+
+
+@app.post("/api/pdf-lote")
+def api_pdf_lote(p: PeticionPdf):
+    """Módulo de PDF: un XML o todos los de una carpeta."""
+    if not p.ruta.strip():
+        raise ErrorApi("Indique un archivo XML o una carpeta.")
+    try:
+        return {"resultados": pdf_en_lote(p.ruta.strip(), p.raster)}
+    except ErrorPdf as e:
+        raise ErrorApi(str(e)) from e
+
+
+@app.get("/api/proposito-proyecto")
+def api_proposito_proyecto(producto: str, nombre: str):
+    """El propósito que se redacta para un proyecto, para precargarlo en el formulario."""
+    if not nombre.strip():
+        return {"proposito": ""}
+    texto = textos.proposito_proyecto(resolver("25", "", "", nombre))  # la frase no depende del departamento
+    if producto in ("mdt", "mds"):
+        texto = texto.replace(", así como", prod_mdt.USOS_PROYECTO + ", así como")
+    return {"proposito": texto}
 
 
 @app.get("/")

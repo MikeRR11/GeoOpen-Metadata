@@ -76,7 +76,7 @@ def test_contenido_propio_del_mdt(datos_mdt):
 @pytest.mark.parametrize("lidar, esperado", [(True, "puntos LIDAR provenientes del sensor"),
                                              (False, "imágenes provenientes del sensor")])
 def test_textos_segun_insumo(datos_mdt, lidar, esperado):
-    datos_mdt["puntos_lidar"] = lidar
+    datos_mdt.update(puntos_lidar=lidar, declarar_cumplimiento=False)
     r = mdt.generar(mdt.Solicitud(**datos_mdt))
     resumen = _x(r.xml, "string(//gmd:abstract/gco:CharacterString)")
     assert esperado in resumen and "espaciadas cada 1 metro," in resumen and "escala 1:1.000" in resumen
@@ -121,3 +121,14 @@ def test_lista_de_sensores():
     lista = sensores()
     assert len(lista) == 50 and "Zenmuse P1" in lista and "Otro" not in lista
     assert all(s == s.strip() and "\xa0" not in s for s in lista)
+
+
+def test_modelo_de_superficie(tmp_path, datos):
+    datos.update(raster=str(crear_mdt(tmp_path / "superficie.tif")), puntos_lidar=True, pdf=True,
+                 limite=str(crear_limite(tmp_path / "limite_mds.geojson")))
+    r = mdt.generar(mdt.SolicitudMds(**datos))
+    assert r.reporte.valido and r.ruta_xml.name.startswith("MDS") and r.ruta_pdf.is_file()
+    assert r.propuesta.titulo.startswith("Modelo Digital de Superficie. ")
+    assert "primera superficie reflejada" in r.propuesta.resumen and "nube de puntos LiDAR" in r.propuesta.resumen
+    texto = r.xml.decode("utf-8")
+    assert "Modelo Digital de Terreno" not in texto and "Elevación de la superficie en metros" in texto

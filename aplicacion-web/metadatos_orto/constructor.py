@@ -212,7 +212,7 @@ def _identificacion(raiz, ctx: Contexto):
             ci_fecha = _el(_el(cita, "gmd:date"), "gmd:CI_Date")
             _fecha(ci_fecha, "gmd:date", fecha)
             _codigo(ci_fecha, "gmd:dateType", "CI_DateTypeCode", tipo)
-    _texto(_el(_el(cita, "gmd:identifier"), "gmd:MD_Identifier"), "gmd:code", ctx.nombre)
+    _texto(_el(_el(cita, "gmd:identifier"), "gmd:MD_Identifier"), "gmd:code", textos.nombre_metadato(ctx.nombre))
     _parte_responsable(cita, "gmd:citedResponsibleParty", s.organizacion, s.rol_organizacion)
     if not s.propietario.vacio():
         _parte_responsable(cita, "gmd:citedResponsibleParty", s.propietario, s.rol_propietario)

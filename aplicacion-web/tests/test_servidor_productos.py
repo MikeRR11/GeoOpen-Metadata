@@ -24,7 +24,7 @@ def _texto(ruta) -> str:
 
 def test_catalogos_por_producto(cliente):
     opc = cliente.get("/api/opciones").json()
-    assert set(opc["productos"]) == {"orto", "mdt", "gdb"} and len(opc["sensores"]) >= 50
+    assert set(opc["productos"]) == {"orto", "mdt", "mds", "gdb"} and len(opc["sensores"]) >= 50
     assert opc["productos"]["mdt"]["categorias"][0] == "elevation" and "restitucion" in opc["productos"]["gdb"]["modos_captura"]
 
 
@@ -64,3 +64,18 @@ def test_gdb_por_la_api(cliente, datos_gdb):  # noqa: F811
 
     faltan = cliente.post("/api/gdb/generar", json={**datos_gdb, "sensor": ""})
     assert faltan.status_code == 422 and faltan.json()["codigo"] == "campos"
+
+
+def test_proposito_precargado(cliente):
+    opc = cliente.get("/api/opciones").json()
+    assert all(opc["productos"][p]["proposito"] for p in ("orto", "mdt", "mds", "gdb"))
+    r = cliente.get("/api/proposito-proyecto", params={"producto": "mds", "nombre": "Portal de salida"}).json()
+    assert "del proyecto Portal de salida" in r["proposito"] and "perfiles" in r["proposito"]
+
+
+def test_procesamiento_como_el_toolbox(cliente):
+    p = cliente.get("/api/opciones").json()["productos"]
+    orto, mdt = p["orto"]["procesamiento"], p["mdt"]["procesamiento"]
+    assert orto["triangulacion"] and orto["calibracion_radiometrica"] and orto["calibracion_camara"] and orto["puntos_control"]
+    assert mdt["puntos_control"] and mdt["parametros_transformacion"] and not mdt["triangulacion"] and not mdt["calibracion_camara"]
+    assert orto["remuestreo"] == "Bilineal" and not orto["distorsion_lente"] and p["mds"]["procesamiento"] == mdt

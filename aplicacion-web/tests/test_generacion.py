@@ -73,7 +73,7 @@ def test_xml_completo_es_valido(datos, tmp_path):
 
 def test_corrige_los_defectos_del_toolbox(datos):
     """Cada defecto del XML armado a mano por el toolbox queda corregido."""
-    r = generar(Solicitud(**datos))
+    r = generar(Solicitud(**{**datos, "declarar_cumplimiento": False}))
     raiz = etree.fromstring(r.xml)
     hijos = [etree.QName(e).localname for e in raiz]
     assert hijos.index("contact") < hijos.index("dateStamp")
@@ -225,3 +225,17 @@ def test_limite_con_wkt_de_esri_no_se_reproyecta(tmp_path):
     info = leer_limite(ruta)
     assert info.epsg == 9377 and not [a for a in info.advertencias if "reproyectó" in a]
     assert abs(info.area_ha - poligono.area / 10_000) < 1e-9
+
+
+def test_declaracion_de_calidad(datos):
+    from metadatos_orto.generador import proponer
+    from metadatos_orto.modelos import Solicitud
+    completa = proponer(Solicitud(**datos)).declaracion
+    assert "471-2020" in completa and "APROBADO para la ortoimagen" in completa and "sensor" in completa
+    assert "APROBADO" not in proponer(Solicitud(**{**datos, "declarar_cumplimiento": False})).declaracion
+
+
+def test_identificador_con_metadato(datos):
+    r = generar(Solicitud(**datos))
+    codigo = _x(r.xml, "string(//gmd:identificationInfo//gmd:citation//gmd:identifier/gmd:MD_Identifier/gmd:code/*)")
+    assert codigo == r.ruta_xml.stem and "_Metadato_" in codigo

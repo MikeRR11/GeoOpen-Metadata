@@ -213,6 +213,7 @@ class Solicitud(BaseModel):
     titulo: str = ""  # vacío = se redacta automáticamente
     resumen: str = ""
     proposito: str = ""
+    declarar_cumplimiento: bool = True  # declaración de calidad con concepto APROBADO (texto IGAC)
     credito: str = ""
     palabras_clave: list[str] = Field(default_factory=lambda: ["Ortoimagen", "Ortofotomosaico", "Ortofoto", "Mosaico"])
     # las de los registros de ortoimagen del catálogo ICDE
@@ -246,15 +247,15 @@ class Solicitud(BaseModel):
     clasificacion_seguridad: str = ""
 
     # --- Procesamiento ---
-    remuestreo: str = ""
+    remuestreo: str = "Bilineal"  # los valores por defecto de procesamiento son los del toolbox del IGAC
     ciclos_compresion: int | None = Field(default=None, ge=0)
     triangulacion: bool = True
-    calibracion_radiometrica: bool = False
-    calibracion_camara: bool = False
+    calibracion_radiometrica: bool = True
+    calibracion_camara: bool = True
     distorsion_pelicula: bool = False
     distorsion_lente: bool = False
     parametros_transformacion: bool = True
-    puntos_control: bool = False
+    puntos_control: bool = True
     descripcion_puntos_control: str = ""
     nivel_procesamiento: str = ""
     software: str = ""

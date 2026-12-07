@@ -26,7 +26,7 @@ from ..constructor import (GMD, NORMA, NORMA_VERSION, NSMAP, _bool, _codigo, _el
                            _num, _parte_responsable, _q, _texto, _valor, serializar)
 from ..divipola import Ubicacion, resolver
 from .. import sistema
-from ..generador import (ErrorEntrada, Resultado, _nombre_archivo, _version_epsg, ajustar_a_proyecto, nombre_de_archivo, preparar_carpeta,
+from ..generador import (ErrorEntrada, Resultado, _version_epsg, ajustar_a_proyecto, nombre_de_archivo, preparar_carpeta,
                          proposito_efectivo)
 from ..limite import InfoLimite, leer_limite
 from ..modelos import Contacto, InformeCalidad, PasoProceso
@@ -135,6 +135,7 @@ class Solicitud(BaseModel):
     titulo: str = ""
     resumen: str = ""
     proposito: str = PROPOSITO
+    declarar_cumplimiento: bool = True
     credito: str = ""
     palabras_clave: list[str] = Field(default_factory=list)  # vacío = según el modo de captura
     categorias: list[str] = Field(default_factory=list)  # vacío = según el modo de captura
@@ -347,8 +348,8 @@ def _leer_gdb(ruta_texto: str, _modificado: int) -> InfoGdb:
     epsg = clave if isinstance(clave, int) else None
     if epsg != EPSG_ESPERADO:
         actual = f"es EPSG:{epsg}" if epsg else "no tiene código EPSG (sistema local)"
-        adv.append(f"El sistema de referencia {actual}; se esperaba EPSG:{EPSG_ESPERADO} (MAGNA-SIRGAS / "
-                   "Origen-Nacional). Si es el sistema propio de un proyecto, elija la ubicación de tipo proyecto.")
+        adv.append(f"El sistema de referencia {actual}, no MAGNA-SIRGAS / Origen-Nacional (EPSG:{EPSG_ESPERADO}): "
+                       "no está en línea con la Resolución IGAC 471 de 2020.")
     vacias = [c.nombre for c in capas if c.geometria and c.entidades == 0]
     if vacias:
         adv.append(f"{len(vacias)} de {sum(1 for c in capas if c.geometria)} capas no tienen entidades.")
@@ -574,7 +575,12 @@ def proponer(s: Solicitud) -> Propuesta:
     return Propuesta(
         gdb=gdb, limite=limite, ubicacion=ubicacion, nombre=nombre, titulo=titulo(ubicacion, escala, s.fecha_vuelo),
         resumen=resumen(s, ubicacion, escala, limite.area_ha, gdb.crs_descripcion),
-        declaracion=declaracion_linaje(s, nombre, ubicacion, escala, limite.area_ha, gdb),
+        declaracion=(textos.declaracion_calidad_igac(
+            "gdb", nombre, ubicacion,
+            f"a escala {textos.escala_texto(escala)}, la cual tiene una extensión de {textos.numero(limite.area_ha)} hectáreas",
+            descripcion_fuente(s), sistema.frase(gdb.crs_nombre, gdb.epsg, gdb.crs_descripcion), gdb.epsg)
+            if s.declarar_cumplimiento else declaracion_linaje(s, nombre, ubicacion, escala, limite.area_ha, gdb)
+            + (" " + textos.nota_sistema(gdb.epsg, sistema.frase(gdb.crs_nombre, gdb.epsg, gdb.crs_descripcion), ubicacion.es_proyecto)).rstrip()),
         escala=textos.escala_texto(escala), escala_denominador=escala, palabras_clave=list(palabras),
         categorias=list(categorias), toponimos=toponimos, advertencias=adv,
         proposito=proposito_efectivo(s, ubicacion, PROPOSITO),
@@ -630,7 +636,7 @@ def _identificacion(raiz, ctx: Contexto):
             ci_fecha = _el(_el(cita, "gmd:date"), "gmd:CI_Date")
             _fecha(ci_fecha, "gmd:date", fecha)
             _codigo(ci_fecha, "gmd:dateType", "CI_DateTypeCode", tipo)
-    _texto(_el(_el(cita, "gmd:identifier"), "gmd:MD_Identifier"), "gmd:code", p.nombre)
+    _texto(_el(_el(cita, "gmd:identifier"), "gmd:MD_Identifier"), "gmd:code", textos.nombre_metadato(p.nombre))
     _parte_responsable(cita, "gmd:citedResponsibleParty", s.organizacion, s.rol_organizacion)
     if not s.propietario.vacio():
         _parte_responsable(cita, "gmd:citedResponsibleParty", s.propietario, s.rol_propietario)
@@ -885,7 +891,7 @@ def generar(s: Solicitud) -> Resultado:
     p = proponer(s)
     s = s.model_copy(update={"proposito": p.proposito})
     adv = list(p.advertencias)
-    base = _nombre_archivo(p.nombre)
+    base = textos.nombre_metadato(p.nombre)
     ruta_xml = carpeta / f"{base}.xml"
 
     ruta_miniatura = None

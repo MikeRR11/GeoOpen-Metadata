@@ -75,10 +75,10 @@ servidor rechaza algún campo, el asistente abre el paso que lo contiene y lo ma
 muestra el resultado de la validación, las advertencias y el XML.
 
 La carpeta de salida se crea si no existe (escriba la ruta completa). Lo escrito en el formulario se conserva
-en el navegador aunque recargue la página; **Limpiar formulario** lo borra. El insumo, las fechas, el sensor y los
+en el navegador aunque recargue la página; **Borrar todo el formulario** lo borra. El insumo, las fechas, el sensor y los
 textos se guardan por producto: al cambiar entre ortoimagen, MDT y GDB no se arrastran de uno a otro.
 
-**Guardar perfil de la organización** guarda todo lo que no cambia de un producto a otro (contactos,
+**Guardar datos de mi organización** guarda todo lo que no cambia de un producto a otro (contactos,
 licencia, propósito, palabras clave, categorías, procesamiento, sensor) en
 `%USERPROFILE%\.metadatos-orto\perfil.json`; se carga solo al abrir la aplicación. Los datos del producto
 (rutas, ubicación, fechas, título, resumen) no se guardan.
@@ -91,6 +91,7 @@ cambia los valores por defecto (propósito, palabras clave, categoría ISO, form
 | Producto | Insumo | Nombre del archivo | Campos propios |
 |---|---|---|---|
 | Ortoimagen | GeoTIFF | `Orto{GSD cm}_Metadato_{DIVIPOLA}_{fecha}` | % de nubes, nombres de bandas |
+| MDS | GeoTIFF de elevación | `MDS{malla m}_Metadato_{DIVIPOLA}_{fecha}` | las mismas del MDT; textos de superficie |
 | MDT | GeoTIFF de elevación | `MDT{malla m}_Metadato_{DIVIPOLA}_{fecha}` (0,5 m → `MDT0p5`) | generado con puntos LIDAR o con imágenes; cálculo de elevación mínima y máxima |
 | GDB vectorial | `.gdb` o `.gpkg` | `Carto{escala}_Metadato_{DIVIPOLA}_{fecha}` | imágenes fuente, modo de captura, año de captura, compilación toponímica, curvas de nivel, limitación de uso |
 
@@ -102,15 +103,13 @@ capas con colores por tema (no usa la simbología `.stylx` de ArcGIS) y su PDF s
 ### Ubicación de tipo proyecto
 
 Cuando el producto no cubre un municipio o un centro poblado sino un sitio puntual (un portal de túnel, un
-tramo de vía, una mina), en «Tipo de ubicación» se elige **Proyecto** y se escribe el sitio o nombre del
-proyecto y su tipo (por defecto «Proyecto de ingeniería»). Departamento y municipio se mantienen como
+tramo de vía, una mina), en «Tipo de ubicación» se elige **Proyecto** y se escribe solo el nombre del
+proyecto. Departamento y municipio se mantienen como
 contexto. Vale para los tres productos y cambia lo siguiente:
 
 - **Textos propuestos.** Título, resumen, propósito, linaje y palabras clave de lugar se redactan para el
-  proyecto, sin escribirlos a mano. Ejemplo de título: «Ortoimagen. Proyecto de ingeniería. Portal de salida
+  proyecto, sin escribirlos a mano. Ejemplo de título: «Ortoimagen. Proyecto Portal de salida
   del túnel Guatiquía, Chingaza. Departamento de Cundinamarca. Municipio de Fómeque. GSD 2,81 cm. Año 2026».
-  El sitio se escribe como debe leerse después de «proyecto de ingeniería en …», con su artículo («el portal
-  de salida del túnel…»); un nombre propio se escribe sin artículo («Hidroituango»).
 - **Nombre del producto.** Se conserva el nombre del archivo de entrada en lugar del nombre por código
   DIVIPOLA: `OFM_Chingaza_PTL_TIFF.tif` da `OFM_Metadato_Chingaza_PTL_TIFF.xml` y `.pdf`. Se puede cambiar en
   «Nombre del producto». En la GDB, si el nombre no trae la escala, hay que indicarla.
@@ -132,7 +131,7 @@ de hacerlo (también puede generar el metadato sin miniatura).
 
 ### Metadato en PDF
 
-Es opcional (casilla **Generar también el metadato en PDF**, en el paso 7). Se escribe junto al XML con el
+Es opcional (casilla **Generar también el metadato en PDF**, en el paso 6). Se escribe junto al XML con el
 mismo nombre y extensión `.pdf`, y el resultado ofrece el botón **Ver PDF**. El documento conserva el diseño
 de los metadatos PDF que se generan con ArcGIS Pro para ortoimágenes, GDB y MDT (página A4, mismas secciones,
 rótulos y orden), pero se arma con ReportLab a partir del XML ISO 19139 y de la cabecera del ráster, sin
@@ -155,13 +154,13 @@ Si ya tenía instalada la aplicación, vuelva a ejecutar `.\iniciar.bat` para in
    a lo guardado. Editar en el documento solo cambia el texto de los nodos tocados: el resto del XML queda igual.
 3. **Generar solo el PDF** a partir del XML tal como está guardado, sin regenerar el metadato.
 
-Lo mismo sirve para un metadato hecho otro día o editado en otro programa: la pestaña **Abrir un XML** lo
+Lo mismo sirve para un metadato hecho otro día o editado en otro programa: la pestaña **Abrir XML y PDF** lo
 carga en el mismo editor. Ahí la ortoimagen es opcional; si se indica, el PDF incluye las propiedades del
 ráster y la extensión en su sistema de coordenadas.
 
 ### Validar un XML existente
 
-La pestaña **Abrir un XML** comprueba cualquier archivo ISO 19139, por ejemplo los descargados del ICDE.
+La pestaña **Abrir XML y PDF** comprueba cualquier archivo ISO 19139, por ejemplo los descargados del ICDE.
 Desde la terminal:
 
 ```powershell
@@ -209,12 +208,47 @@ nombres, tipos, códigos, reglas ISO) y que la API responde como la usa la inter
 - Fechas y números en español sin depender del sistema («25 de febrero de 2025», «1.234,56 hectáreas»).
 - Lo que estaba fijo en el código ahora es una entrada: dirección del distribuidor, licencia, propósito,
   declaración de calidad, palabras clave, categorías, compresión, calibración, triangulación, fechas.
-- La declaración de linaje por defecto describe el producto y **no afirma aprobaciones**.
+- La declaración de calidad por defecto usa la redacción del IGAC y **declara APROBADO**; con la casilla del paso 5
+  desmarcada solo describe el producto. Quien genera el metadato responde por esa afirmación.
 - La escala aplicable sigue la relación de los registros del ICDE (GSD 10 cm → 1:1.000) y es editable.
 - El límite puede tener varios polígonos (se usa la unión).
 
 El detalle está en [docs/inventario_toolbox.md](docs/inventario_toolbox.md) y
 [docs/comparacion_icde.md](docs/comparacion_icde.md).
+
+Las fechas se escriben en DD/MM/AAAA o se eligen en el calendario del campo (Alt + ↓ lo abre).
+
+## Sistema de referencia y Resolución 471
+
+Si el sistema del insumo no es MAGNA-SIRGAS / Origen-Nacional (EPSG:9377), también en ubicaciones de proyecto, la
+aplicación lo avisa y la declaración de calidad dice que cumple la Resolución IGAC 471 de 2020 salvo en el sistema de referencia
+(«por necesidad del proyecto» solo en ubicaciones de proyecto).
+
+## Módulo de PDF
+
+Genera el PDF de metadatos que ya existen, sin regenerar el XML: pestaña **Abrir XML y PDF** (un XML o una carpeta) o
+desde la terminal:
+
+    python -m metadatos_orto.modulo_pdf registro.xml --insumo orto.tif
+    python -m metadatos_orto.modulo_pdf carpeta_con_xml
+
+El código está en `metadatos_orto/modulo_pdf.py` y no depende del servidor web.
+
+## Contactos guardados
+
+En el paso 3 se pueden guardar varios contactos (**Guardar este contacto**) y elegirlos en la organización, la
+entidad propietaria o el distribuidor. Se reconocen por organización y persona, y se guardan en
+`.metadatos-orto/contactos.json` de la carpeta del usuario.
+
+## Elementos técnicos por defecto
+
+Son los que escriben los toolbox originales; hay que desmarcar lo que no corresponda.
+
+| Elemento | Orto | MDT / MDS |
+|---|---|---|
+| Parámetros de transformación, puntos de chequeo, remuestreo bilineal | sí | sí |
+| Aerotriangulación, calibración radiométrica, certificado de cámara | sí | no |
+| Distorsión de lente y de película | no | no |
 
 ## Límites conocidos
 

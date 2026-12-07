@@ -5,12 +5,14 @@ const form = $("#formulario");
 let OPC = {};
 let ultimoAnalisis = null;
 const producto = () => $('input[name="producto"]:checked').value;
-const API_PRODUCTO = { orto: "/api", mdt: "/api/mdt", gdb: "/api/gdb" };
+const API_PRODUCTO = { orto: "/api", mdt: "/api/mdt", mds: "/api/mds", gdb: "/api/gdb" };
 const TEXTOS_PRODUCTO = {
   orto: { raster: "Ortoimagen (GeoTIFF)", fecha: "Fecha del vuelo", nombre: "Orto{GSD}_{DIVIPOLA}_{AAAAMMDD}", escala: "según el GSD",
           titulo: "Ortoimagen. Departamento de … GSD … cm. Año …", resumen: "Se redacta con ubicación, área, GSD, escala, sensor y fecha del vuelo." },
   mdt: { raster: "Modelo digital de terreno (GeoTIFF)", fecha: "Fecha del vuelo", nombre: "MDT{malla}_{DIVIPOLA}_{AAAAMMDD}", escala: "según la malla",
          titulo: "Modelo Digital de Terreno. Departamento de … Malla … m. Año …", resumen: "Se redacta con ubicación, área, malla, escala, insumo y fecha del vuelo." },
+  mds: { raster: "Modelo digital de superficie (GeoTIFF)", fecha: "Fecha del vuelo", nombre: "MDS{malla}_{DIVIPOLA}_{AAAAMMDD}", escala: "según la malla",
+         titulo: "Modelo Digital de Superficie. Departamento de … Malla … m. Año …", resumen: "Se redacta con ubicación, área, resolución, elevaciones, insumo y fecha del vuelo." },
   gdb: { raster: "", fecha: "Fecha de las imágenes fuente", nombre: "Carto{escala}_{DIVIPOLA}_{AAAAMMDD}", escala: "la del nombre Carto{escala}_…",
          titulo: "Cartografía básica vectorial. Departamento de … Escala 1:… Año …", resumen: "Se redacta con ubicación, área, escala, modo de captura, sensor y fechas." },
 };
@@ -117,11 +119,13 @@ const valor = (nombre) => (form.elements[nombre]?.value ?? "").trim();
 // Lo obligatorio de cada paso: [nombre del campo, rótulo para el usuario]
 function obligatorios(n) {
   const p = producto();
-  if (n === 1) return [p === "gdb" ? ["gdb", "Base de datos vectorial"] : ["raster", p === "mdt" ? "MDT (GeoTIFF)" : "Ortoimagen (GeoTIFF)"],
+  if (n === 1) return [p === "gdb" ? ["gdb", "Base de datos vectorial"] : ["raster", p === "orto" ? "Ortoimagen (GeoTIFF)" : `${p.toUpperCase()} (GeoTIFF)`],
     ["limite", "Polígono límite"], ["carpeta_salida", "Carpeta de salida"]];
   if (n === 2) return [["departamento", "Departamento"], ["fecha_vuelo", TEXTOS_PRODUCTO[p].fecha], ["sensor", "Sensor"],
-    ...(esProyecto() ? [["proyecto", "Sitio o nombre del proyecto"]] : []), ...(p === "gdb" ? [] : [["#categorias", "Categoría temática ISO"]])];
+    ...(esProyecto() ? [["proyecto", "Nombre del proyecto"]] : []), ...(p === "gdb" ? [] : [["#categorias", "Categoría temática ISO"]])];
   if (n === 3) return [["organizacion.organizacion", "Nombre de la organización"]];
+  if (n === 4) return [["licencia", "Licencia / condiciones de uso"]];
+  if (n === 5) return [["declaracion_calidad", "Declaración de calidad y linaje"]];
   return [];
 }
 const faltan = (n) => obligatorios(n).filter(([c]) => c === "#categorias" ? !$$("#categorias input:checked").length : !valor(c));
@@ -149,8 +153,9 @@ function irAPaso(n, enfocar = true) {
   if (pasoActual === TOTAL) pintarRevision();
   $("#btn-anterior").disabled = pasoActual === 1;
   $("#btn-siguiente").classList.toggle("oculto", pasoActual === TOTAL);
-  $("#btn-generar").classList.toggle("atenuado", pasoActual !== TOTAL);
+  $("#btn-generar").classList.toggle("oculto", pasoActual !== TOTAL); // en cada paso hay una sola acción principal
   history.replaceState(null, "", `#paso-${pasoActual}`);
+  if (pasoActual === 5 || pasoActual === TOTAL) setTimeout(redactarDeclaracion); // al arrancar, espera a que el resto del script esté listo
   pintarPasos();
   if (enfocar) {
     const titulo = pasoActual === TOTAL ? $("#titulo-revision") : $("summary", PASOS[pasoActual - 1]);
@@ -167,18 +172,18 @@ function pintarRevision() {
     ? `<div class="aviso" role="alert"><strong>Faltan ${pendientes.length} dato${pendientes.length === 1 ? "" : "s"} obligatorio${pendientes.length === 1 ? "" : "s"}:</strong>
         <ul>${pendientes.map(([n, r]) => `<li>${esc(r)} — <button type="button" class="enlace" data-ir="${n}">ir al paso ${n}</button></li>`).join("")}</ul></div>`
     : `<p class="listo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg> Todo lo obligatorio está completo.</p>`;
-  const ubic = esProyecto() ? `${d.tipo_proyecto || "Proyecto"}: ${d.proyecto || "—"}` :
+  const ubic = esProyecto() ? `Proyecto: ${d.proyecto || "—"}` :
     [textoSelect("centro_poblado"), textoSelect("municipio"), textoSelect("departamento")].filter(Boolean)[0] || "—";
   const filas = [
     [1, "Producto", $(`input[name="producto"][value="${p}"]`).closest("label").querySelector("strong").textContent],
     [1, p === "gdb" ? "Base vectorial" : "Insumo", d.gdb || d.raster || "—"],
     [1, "Límite", d.limite || "—"], [1, "Salida", d.carpeta_salida || "—"],
-    [2, "Ubicación", ubic], [2, TEXTOS_PRODUCTO[p].fecha, d.fecha_vuelo || "—"], [2, "Sensor", d.sensor || "—"],
+    [2, "Ubicación", ubic], [2, TEXTOS_PRODUCTO[p].fecha, d.fecha_vuelo?.split("-").reverse().join("/") || "—"], [2, "Sensor", d.sensor || "—"],
     [2, "Título", d.titulo || "Se redacta al generar"],
     [3, "Organización", d.organizacion?.organizacion || "—"],
     [4, "Licencia", d.licencia ? d.licencia.slice(0, 140) + (d.licencia.length > 140 ? "…" : "") : "Sin texto de licencia"],
-    [6, "Informes de calidad", String(d.informes.length)],
-    [7, "Salidas", ["XML", d.miniatura && "miniatura PNG", d.pdf && "PDF"].filter(Boolean).join(" · ")],
+    [5, "Informes de calidad", String(d.informes.length)],
+    [6, "Salidas", ["XML", d.miniatura && "miniatura PNG", d.pdf && "PDF"].filter(Boolean).join(" · ")],
   ];
   $("#resumen").innerHTML = filas.map(([n, k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd>
     <button type="button" class="enlace" data-ir="${n}" aria-label="Editar ${esc(k)} (paso ${n})">Editar</button></div>`).join("");
@@ -264,6 +269,58 @@ form.addEventListener("change", guardarBorrador);
 form.addEventListener("click", guardarBorrador);
 addEventListener("pagehide", escribirBorrador);
 
+// ------------------------------------------------------------------ libreta de contactos
+// Se pueden guardar varios y elegirlos en la organización, la entidad propietaria o el distribuidor.
+let contactos = [];
+function pintarContactos(elegido = "", caja = null) {
+  for (const barra of $$(".libreta")) {
+    const sel = $("select", barra), antes = barra.parentElement === caja ? elegido : sel.value;
+    sel.innerHTML = opcion("", contactos.length ? "Elegir un contacto guardado…" : "Aún no hay contactos guardados") +
+      contactos.map((c) => opcion(c.clave, c.clave)).join("");
+    sel.value = contactos.some((c) => c.clave === antes) ? antes : "";
+    $("[data-quitar-contacto]", barra).disabled = !sel.value;
+  }
+}
+async function iniciarContactos() {
+  for (const caja of $$(".contacto")) {
+    caja.insertAdjacentHTML("afterbegin", `<div class="libreta">
+      <select aria-label="Contactos guardados"></select>
+      <button type="button" class="sec" data-guardar-contacto>Guardar este contacto</button>
+      <button type="button" class="enlace peligro" data-quitar-contacto>Quitar de la lista</button>
+      <span class="tenue" role="status" aria-live="polite"></span></div>`);
+    const sel = $(".libreta select", caja), aviso = $(".libreta [role=status]", caja);
+    const campos = () => $$("[data-c]", caja);
+    sel.addEventListener("change", () => {
+      const c = contactos.find((x) => x.clave === sel.value);
+      $("[data-quitar-contacto]", caja).disabled = !c;
+      if (!c) return;
+      for (const el of campos()) {
+        el.value = c.datos[el.dataset.c] ?? (el.dataset.c === "pais" ? "CO" : "");
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      estado(aviso, "");
+    });
+    $("[data-guardar-contacto]", caja).addEventListener("click", async () => {
+      const datos = Object.fromEntries(campos().map((el) => [el.dataset.c, el.value.trim()]));
+      try {
+        ({ contactos } = await api("/api/contactos", datos, "PUT"));
+        pintarContactos([datos.organizacion, datos.persona].filter(Boolean).join(" · "), caja);
+        estado(aviso, "Contacto guardado.");
+      } catch (err) { estado(aviso, err.message, "fallo"); }
+    });
+    $("[data-quitar-contacto]", caja).addEventListener("click", async () => {
+      if (!sel.value || !confirm(`¿Quitar «${sel.value}» de los contactos guardados?`)) return;
+      try {
+        ({ contactos } = await api(`/api/contactos?clave=${encodeURIComponent(sel.value)}`, {}, "DELETE"));
+        pintarContactos();
+        estado(aviso, "Contacto quitado de la lista.");
+      } catch (err) { estado(aviso, err.message, "fallo"); }
+    });
+  }
+  try { ({ contactos } = await api("/api/contactos")); } catch { /* la libreta es opcional */ }
+  pintarContactos();
+}
+
 // ------------------------------------------------------------------ inicio
 async function iniciar() {
   OPC = await api("/api/opciones");
@@ -274,6 +331,7 @@ async function iniciar() {
       $('[data-c="organizacion"]', caja).closest("label").firstChild.after(Object.assign(document.createElement("span"), { className: "req", textContent: " *" }));
     }
   }
+  await iniciarContactos();
   $$("[data-roles]").forEach((s) => llenar(s, OPC.roles));
   form.elements.rol_propietario.value = "owner";
   $$("[data-restricciones]").forEach((s) => llenar(s, OPC.restricciones));
@@ -314,7 +372,51 @@ async function iniciar() {
 const categoriasGdb = () => OPC.productos.gdb[form.elements.modo_captura.value === "digitalizacion_sin_curvas" ? "categorias_sin_curvas" : "categorias_con_curvas"];
 const marcarCategorias = (lista) => $$("#categorias input").forEach((c) => { c.checked = lista.includes(c.value); });
 const iguales = (a, b) => a.length === b.length && a.every((v) => b.includes(v));
+// El propósito llega escrito y se puede editar: solo se reemplaza mientras siga siendo un texto precargado.
+const CLAVE_PROPOSITO = "metadatos-proposito-auto";
+let propositoAuto = "";
+try { propositoAuto = localStorage.getItem(CLAVE_PROPOSITO) || ""; } catch { /* opcional */ }
+async function precargarProposito() {
+  const campo = form.elements.proposito, p = producto();
+  const reemplazable = () => {
+    const v = campo.value.trim();
+    return !v || v === propositoAuto || Object.values(OPC.productos).some((o) => o.proposito === v);
+  };
+  if (!reemplazable()) return;
+  const nombre = valor("proyecto");
+  if (!esProyecto() || !nombre) { campo.value = OPC.productos[p].proposito; return; }
+  try {
+    const r = await (await fetch(`/api/proposito-proyecto?${new URLSearchParams({ producto: p, nombre })}`)).json();
+    if (!reemplazable() || p !== producto() || nombre !== valor("proyecto")) return;
+    campo.value = propositoAuto = r.proposito;
+    localStorage.setItem(CLAVE_PROPOSITO, propositoAuto);
+    guardarBorrador();
+  } catch { /* sin respuesta: al generar se redacta igual */ }
+}
+form.elements.proyecto.addEventListener("change", precargarProposito);
+$("#tipo-ubicacion").addEventListener("change", precargarProposito);
+
+// Elementos técnicos que el toolbox del IGAC declara para cada producto. Mientras no se toquen, siguen al producto.
+const CLAVE_PROCESAMIENTO = "metadatos-procesamiento-propio";
+let procesamientoPropio = false;
+try { procesamientoPropio = localStorage.getItem(CLAVE_PROCESAMIENTO) === "1"; } catch { /* sin almacenamiento */ }
+function aplicarProcesamiento() {
+  const valores = OPC.productos[producto()].procesamiento;
+  if (!valores || procesamientoPropio) return;
+  for (const [nombre, v] of Object.entries(valores)) {
+    const el = form.elements[nombre];
+    if (el.type === "checkbox") el.checked = v;
+    else el.value = v;
+  }
+}
+form.addEventListener("change", (e) => {
+  if (!e.isTrusted || !OPC.productos.orto.procesamiento || !(e.target.name in OPC.productos.orto.procesamiento)) return;
+  procesamientoPropio = true;
+  try { localStorage.setItem(CLAVE_PROCESAMIENTO, "1"); } catch { /* sin almacenamiento */ }
+});
+
 function aplicarProducto() {
+  aplicarProcesamiento();
   const p = producto(), t = TEXTOS_PRODUCTO[p], def = OPC.productos[p], todos = Object.values(OPC.productos);
   $$("[data-solo]").forEach((el) => el.classList.toggle("oculto", !el.dataset.solo.split(" ").includes(p)));
   if (t.raster) $("#rotulo-raster").textContent = t.raster;
@@ -331,8 +433,7 @@ function aplicarProducto() {
   const porDefecto = [...todos.map((o) => o.categorias), OPC.productos.gdb.categorias_con_curvas, OPC.productos.gdb.categorias_sin_curvas,
     ["imageryBaseMapsEarthCover"], ["elevation"]];
   if (!cats.length || porDefecto.some((l) => l.length && iguales(cats, l))) marcarCategorias(p === "gdb" ? categoriasGdb() : def.categorias);
-  const prop = form.elements.proposito.value.trim();
-  if (!prop || todos.some((o) => o.proposito === prop)) form.elements.proposito.value = def.proposito;
+  precargarProposito();
   const fmt = form.elements.formato_nombre.value.trim();
   if (!fmt || todos.some((o) => o.formato === fmt)) form.elements.formato_nombre.value = def.formato;
   form.elements.formato_nombre.placeholder = p === "gdb" ? "según el archivo (File Geodatabase o GeoPackage)" : "";
@@ -400,15 +501,15 @@ function tarjeta(titulo, filas, avisos = [], fallo = null) {
     avisos.map((a) => `<p class="aviso">${esc(a)}</p>`).join("");
   return `<div class="tarjeta"><h3>${esc(titulo)}</h3>${cuerpo}</div>`;
 }
-// En una ubicación de tipo proyecto el sistema local no es un defecto: esos avisos no se muestran.
-const avisosUtiles = (lista) => (lista || []).filter((t) => !esProyecto() || !/se esperaba EPSG|se reproyectó para calcular/.test(t));
+// En una ubicación de proyecto no hace falta avisar que el límite se reproyectó. El aviso de la Res. 471 siempre se muestra.
+const avisosUtiles = (lista) => (lista || []).filter((t) => !esProyecto() || !/se reproyectó para calcular/.test(t));
 function pintarAnalisis(a) {
   const caja = $("#analisis");
   let html = "";
   if (a.raster || a.errores.raster) {
     const r = a.raster;
-    html += tarjeta(producto() === "mdt" ? "Modelo digital de terreno" : "Ortoimagen", r ? [
-      producto() === "mdt" ? ["Malla", r.crs_proyectado ? `${num(r.gsd_cm / 100, 2)} m` : "no aplica (grados)"]
+    html += tarjeta({ mdt: "Modelo digital de terreno", mds: "Modelo digital de superficie" }[producto()] || "Ortoimagen", r ? [
+      producto() !== "orto" ? ["Malla", r.crs_proyectado ? `${num(r.gsd_cm / 100, 2)} m` : "no aplica (grados)"]
         : ["GSD", r.crs_proyectado ? `${num(r.gsd_cm, r.gsd_cm < 10 ? 2 : 1)} cm` : "no aplica (grados)"],
       ["Dimensiones", `${r.columnas.toLocaleString("es-CO")} × ${r.filas.toLocaleString("es-CO")} px (${num(r.megapixeles, 1)} MP)`],
       ["Bandas", r.bandas.map((b) => `${esc(b.nombre)} (${b.bits} bits)`).join(", ")],
@@ -484,6 +585,31 @@ $("#btn-analizar").addEventListener("click", analizar);
 form.elements.capa_limite.addEventListener("change", analizar);
 
 // ------------------------------------------------------------------ textos propuestos
+// La declaración de calidad se redacta sola; lo que se haya escrito a mano no se toca (salvo «Redactar de nuevo»).
+const CLAVE_DECLARACION = "metadatos-declaracion-auto";
+let declaracionAuto = "";
+try { declaracionAuto = localStorage.getItem(CLAVE_DECLARACION) || ""; } catch { /* sin almacenamiento */ }
+function ponerDeclaracion(texto) {
+  form.elements.declaracion_calidad.value = declaracionAuto = texto;
+  try { localStorage.setItem(CLAVE_DECLARACION, texto); } catch { /* sin almacenamiento */ }
+  guardarBorrador();
+  pintarPasos();
+  if (pasoActual === TOTAL) pintarRevision();
+}
+async function redactarDeclaracion(forzar = false) {
+  const campo = form.elements.declaracion_calidad, est = $("#estado-declaracion");
+  const reemplazable = () => forzar || !campo.value.trim() || campo.value === declaracionAuto;
+  if (!reemplazable()) return;
+  if ([1, 2].some((n) => faltan(n).length)) { estado(est, "Complete los pasos 1 y 2 para redactarla."); return; }
+  estado(est, "Redactando…");
+  try {
+    const p = await api(`${API_PRODUCTO[producto()]}/proponer`, leerFormulario());
+    if (reemplazable()) ponerDeclaracion(p.declaracion);
+    estado(est, "");
+  } catch (err) { estado(est, err.message, "fallo"); }
+}
+$("#btn-redactar").addEventListener("click", () => redactarDeclaracion(true));
+form.elements.declarar_cumplimiento.addEventListener("change", () => redactarDeclaracion());
 $("#btn-proponer").addEventListener("click", async (e) => {
   limpiarErrores(); ocupado(e.target, true); estado($("#estado"), "Calculando…");
   try {
@@ -491,7 +617,8 @@ $("#btn-proponer").addEventListener("click", async (e) => {
     form.elements.nombre_producto.value = p.nombre;
     form.elements.titulo.value = p.titulo;
     form.elements.resumen.value = p.resumen;
-    form.elements.declaracion_calidad.value ||= p.declaracion;
+    const calidad = form.elements.declaracion_calidad;
+    if (!calidad.value.trim() || calidad.value === declaracionAuto) ponerDeclaracion(p.declaracion);
     if (p.proposito && esProyecto()) form.elements.proposito.value = p.proposito;
     if (p.nombres_bandas && producto() === "orto" && !form.elements.nombres_bandas.value) form.elements.nombres_bandas.value = p.nombres_bandas.join(", ");
     estado($("#estado"), `Textos propuestos${p.escala ? ` (escala aplicable ${p.escala})` : ""}. Puede editarlos antes de generar.`);
@@ -503,6 +630,7 @@ $("#plantilla-licencia").addEventListener("change", (e) => {
   if (!l) return;
   const org = form.elements["organizacion.organizacion"].value.trim() || "la organización productora";
   form.elements.licencia.value = l.texto.replace("{organizacion}", org);
+  form.elements.licencia.dispatchEvent(new Event("input", { bubbles: true }));
   form.elements.restriccion_acceso.value = l.acceso;
   form.elements.restriccion_uso.value = l.uso;
 });
@@ -534,6 +662,7 @@ $("#btn-perfil").addEventListener("click", async (e) => {
 $("#btn-limpiar").addEventListener("click", () => {
   if (!confirm("¿Borrar todo lo escrito en el formulario?\n(El perfil guardado de la organización se conserva.)")) return;
   borradorListo = false;
+  try { localStorage.removeItem(CLAVE_PROCESAMIENTO); } catch { /* sin almacenamiento */ }
   clearTimeout(esperaBorrador);
   localStorage.removeItem(CLAVE_BORRADOR);
   history.replaceState(null, "", "#paso-1");
@@ -740,7 +869,8 @@ function pintarResultado(r) {
   montarEditor($(".caja-editor", caja), r, raster);
   $("#btn-abrir").addEventListener("click", () => api("/api/abrir", { ruta: r.ruta_xml }).catch((e) => alert(e.message)));
   caja.classList.remove("oculto");
-  caja.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (matchMedia("(min-width: 1280px)").matches) { caja.scrollTop = 0; $(".asistente").scrollIntoView({ behavior: suave(), block: "start" }); }
+  else caja.scrollIntoView({ behavior: suave(), block: "start" });
 }
 async function generar(forzar = false) {
   const boton = $("#btn-generar"), est = $("#estado");
@@ -770,6 +900,7 @@ form.addEventListener("submit", (e) => { e.preventDefault(); generar(); });
 // ------------------------------------------------------------------ validar XML existente
 $("#btn-validar").addEventListener("click", async (e) => {
   const est = $("#estado-validar"), caja = $("#resultado-validar");
+  $("#lista-pdf").innerHTML = "";
   ocupado(e.target, true); estado(est, "Validando…");
   try {
     const r = await api("/api/xml/leer", { ruta: $("#ruta-xml").value.trim() });
@@ -782,6 +913,20 @@ $$(".pestanas button").forEach((b) => b.addEventListener("click", () => {
   $$(".pestanas button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
   $$(".vista").forEach((v) => v.classList.toggle("oculto", v.id !== `vista-${b.dataset.vista}`));
 }));
+
+$("#btn-pdf-lote").addEventListener("click", async (e) => {
+  const est = $("#estado-validar"), lista = $("#lista-pdf");
+  lista.innerHTML = "";
+  ocupado(e.target, true); estado(est, "Generando…");
+  try {
+    const { resultados } = await api("/api/pdf-lote", { ruta: $("#ruta-xml").value.trim(), raster: $("#raster-xml").value.trim() });
+    const bien = resultados.filter((r) => !r.error).length;
+    estado(est, `${bien} de ${resultados.length} PDF generados.`);
+    lista.innerHTML = `<table class="hallazgos"><thead><tr><th>Archivo</th><th>Resultado</th></tr></thead><tbody>${resultados.map((r) =>
+      `<tr><td title="${esc(r.ruta_xml)}">${esc(r.ruta_xml.split(/[\\/]/).pop())}</td><td>${r.error ? `<span class="etq error">Error</span> ${esc(r.error)}`
+        : `<a href="/api/pdf?ruta=${encodeURIComponent(r.ruta_pdf)}" target="_blank" rel="noopener">Ver PDF</a> ${esc(r.advertencias.join(" "))}`}</td></tr>`).join("")}</tbody></table>`;
+  } catch (err) { estado(est, err.message, "fallo"); } finally { ocupado(e.target, false); }
+});
 
 // ------------------------------------------------------------------ selector de Windows
 // El navegador no entrega rutas completas: el servidor local abre el selector nativo y devuelve la ruta.
@@ -802,7 +947,7 @@ document.addEventListener("click", async (e) => {
     const { ruta } = await api("/api/dialogo", { tipo, inicial });
     estado(aviso, "");
     if (!ruta) return;
-    try { localStorage.setItem(CLAVE_CARPETA, tipo === "carpeta" ? ruta : carpetaDe(ruta)); } catch { /* opcional */ }
+    try { localStorage.setItem(CLAVE_CARPETA, tipo.startsWith("carpeta") ? ruta : carpetaDe(ruta)); } catch { /* opcional */ }
     destino.value = ruta;
     destino.dispatchEvent(new Event("input", { bubbles: true }));
     destino.dispatchEvent(new Event("change", { bubbles: true }));

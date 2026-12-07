@@ -128,3 +128,14 @@ def test_vista_de_documento_y_aplicar_cambios(cliente, datos):
     assert mal.status_code == 422
     assert cliente.post("/api/xml/documento", json={"contenido": "<a>"}).status_code == 422
     assert cliente.post("/api/xml/documento", json={"contenido": "<a/>"}).status_code == 422
+
+
+def test_varios_contactos(cliente):
+    assert cliente.get("/api/contactos").json() == {"contactos": []}
+    cliente.put("/api/contactos", json={"organizacion": "Haztek", "persona": "Ana"})
+    cliente.put("/api/contactos", json={"organizacion": "Haztek", "persona": "Luis"})
+    r = cliente.put("/api/contactos", json={"organizacion": "Haztek", "persona": "Ana", "telefono": "1"}).json()["contactos"]
+    assert [c["clave"] for c in r] == ["Haztek · Ana", "Haztek · Luis"] and r[0]["datos"]["telefono"] == "1"
+    assert cliente.put("/api/contactos", json={"organizacion": " "}).status_code == 422
+    r = cliente.request("DELETE", "/api/contactos", params={"clave": "Haztek · Ana"}).json()["contactos"]
+    assert [c["clave"] for c in r] == ["Haztek · Luis"]
