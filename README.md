@@ -3,6 +3,7 @@
 **Metadatos ISO 19139 de ortoimagen, MDT, MDS y bases de datos vectoriales, con su PDF. Gratis, en su equipo y sin ArcGIS.**
 
 [![Pruebas](https://github.com/MikeRR11/GeoOpen-Metadata/actions/workflows/pruebas.yml/badge.svg)](https://github.com/MikeRR11/GeoOpen-Metadata/actions/workflows/pruebas.yml)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-green.svg)](LICENSE)
 [![Última versión](https://img.shields.io/github/v/release/MikeRR11/GeoOpen-Metadata?label=descarga)](https://github.com/MikeRR11/GeoOpen-Metadata/releases/latest)
 
 [**⬇ Descargar la última versión**](https://github.com/MikeRR11/GeoOpen-Metadata/releases/latest) ·
@@ -54,6 +55,13 @@ ortoimagen, MDT y base de datos vectorial.
 
 Si trabaja con ArcGIS Pro, el toolbox anterior del mismo autor (`Generacion Metadatos.pyt`, metadato de ortoimagen y
 MDT) está en su propio repositorio: [Toolbox-Metadatos-ISO19139](https://github.com/MikeRR11/Toolbox-Metadatos-ISO19139).
+
+## Licencia
+
+GeoOpen-Metadata es software libre bajo la [licencia MIT](LICENSE): puede usarlo, copiarlo, modificarlo y
+distribuirlo, también en trabajos comerciales, conservando el aviso de derechos de autor. Se ofrece «tal cual», sin
+garantía. Los esquemas XSD de ISO y los metadatos de referencia del catálogo de la ICDE que acompañan al código
+conservan las condiciones de sus propios autores.
 
 ## ¿Algo no funciona o falta?
 

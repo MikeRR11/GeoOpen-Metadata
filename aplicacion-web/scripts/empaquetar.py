@@ -36,6 +36,7 @@ PARA USARLA (Windows 10 u 11, 64 bits)
 
 Guia paso a paso, con imagenes: https://github.com/MikeRR11/GeoOpen-Metadata/blob/main/aplicacion-web/docs/instructivo.md
 Documentacion y codigo:        https://github.com/MikeRR11/GeoOpen-Metadata
+Licencia MIT: vea el archivo LICENSE.
 """
 
 
@@ -64,6 +65,9 @@ def empaquetar(destino: Path) -> Path:
             info.external_attr = 0o644 << 16
             z.writestr(info, datos)
 
+        licencia = RAIZ.parent / "LICENSE"
+        if licencia.is_file():
+            escribir("LICENSE", licencia.read_bytes().replace(b"\r\n", b"\n"))
         escribir("LEEME.txt", LEEME.format(version=__version__).replace("\n", "\r\n").encode("utf-8"))
         for ruta in archivos():
             datos = ruta.read_bytes()

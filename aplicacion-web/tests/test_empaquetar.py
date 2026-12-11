@@ -20,7 +20,7 @@ def test_zip_de_descarga(tmp_path):
     with zipfile.ZipFile(ruta) as z:
         assert z.testzip() is None
         nombres = set(z.namelist())
-        necesarios = {"LEEME.txt", "iniciar.bat", "requirements.txt", "README.md", "metadatos_orto/__main__.py",
+        necesarios = {"LICENSE", "LEEME.txt", "iniciar.bat", "requirements.txt", "README.md", "metadatos_orto/__main__.py",
                       "metadatos_orto/web/index.html", "metadatos_orto/datos/divipola.json", "scripts/validar.py"}
         assert {f"{carpeta}/{n}" for n in necesarios} <= nombres
         assert any(n.startswith(f"{carpeta}/metadatos_orto/esquemas/") for n in nombres)
