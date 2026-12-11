@@ -4,6 +4,7 @@ rem La primera vez crea el entorno .venv con Python 3.12 a 3.15 e instala las de
 rem En cada arranque comprueba el entorno: si quedo incompleto, si cambio requirements.txt o si su Python
 rem no es compatible, lo repara solo. Cualquier error deja la ventana abierta con el motivo.
 setlocal EnableExtensions
+title GeoOpen-Metadata
 cd /d "%~dp0"
 set "VENV=%~dp0.venv"
 set "PYV=%VENV%\Scripts\python.exe"

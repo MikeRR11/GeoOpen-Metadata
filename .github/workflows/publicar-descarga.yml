@@ -1,0 +1,30 @@
+name: Publicar descarga
+
+# Al crear una versión (una etiqueta v1.0.0, v1.1.0…) arma el ZIP y lo adjunta a la página de Releases.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Comprobar que la etiqueta coincide con la versión del código
+        run: |
+          version=$(python -c "import re,pathlib; print(re.search(r'__version__ = \"(.+?)\"', pathlib.Path('aplicacion-web/metadatos_orto/__init__.py').read_text()).group(1))")
+          if [ "v$version" != "${GITHUB_REF_NAME}" ]; then
+            echo "La etiqueta ${GITHUB_REF_NAME} no coincide con __version__ = $version"; exit 1
+          fi
+      - name: Armar el ZIP
+        run: python aplicacion-web/scripts/empaquetar.py dist
+      - name: Publicar el release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/*.zip --title "GeoOpen-Metadata ${GITHUB_REF_NAME}" --generate-notes

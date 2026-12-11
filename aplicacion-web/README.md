@@ -1,11 +1,13 @@
-# Metadatos ISO 19139 de ortoimagen, MDT y GDB vectorial — aplicación web local
+# GeoOpen-Metadata — metadatos ISO 19139 de ortoimagen, MDT, MDS y GDB
 
-Genera el metadato **ISO 19139 / ISO 19115** y su PDF para cuatro productos —ortoimagen, modelo digital de
+**GeoOpen-Metadata** es una aplicación gratuita y de uso libre. Genera el metadato **ISO 19139 / ISO 19115** y su PDF para cuatro productos —ortoimagen, modelo digital de
 terreno (MDT), modelo digital de superficie (MDS) y base de datos vectorial (GDB o GeoPackage)— sin ArcGIS ni `arcpy`, y lo valida contra los
 esquemas XSD oficiales. La interfaz es web, pero todo corre en su equipo: el servidor solo escucha en
 `127.0.0.1` y lee la ortoimagen y el polígono límite por su ruta local. Nada se sube a internet.
 
-Parte del toolbox de ArcGIS Pro [Toolbox-Metadatos-ISO19139](https://github.com/MikeRR11/Toolbox-Metadatos-ISO19139/tree/toolbox-arcgis-pro)
+> **Guía rápida con imágenes:** [docs/instructivo.md](docs/instructivo.md) · **Descarga:** [última versión](https://github.com/MikeRR11/GeoOpen-Metadata/releases/latest)
+
+Parte del toolbox de ArcGIS Pro [Toolbox-Metadatos-ISO19139](https://github.com/MikeRR11/GeoOpen-Metadata/tree/toolbox-arcgis-pro)
 (que se conserva sin cambios en la rama `toolbox-arcgis-pro` de este repositorio) y usa como referencia de «metadato completo» los registros de ortoimágenes del
 [catálogo de la ICDE](https://metadatos.icde.gov.co/geonetwork).
 
@@ -35,10 +37,16 @@ Si no aparece 3.12, 3.13, 3.14 o 3.15 (o el comando no existe):
 2. En la primera pantalla del instalador marque **«Add python.exe to PATH»** y pulse **Install Now**.
    La instalación es por usuario y no pide administrador.
 
-### 2. Copiar la aplicación
+### 2. Descargar la aplicación
 
-Copie la carpeta completa de la aplicación donde quiera, por ejemplo `D:\Aplicaciones\Metadatos ISO`.
-La ruta puede tener espacios y tildes. No copie la carpeta `.venv` de otro equipo: se crea en cada equipo.
+Descargue el ZIP **GeoOpen-Metadata-vX.Y.Z.zip** de la
+[página de versiones](https://github.com/MikeRR11/GeoOpen-Metadata/releases/latest), haga clic derecho →
+**Extraer todo…** y deje la carpeta donde quiera, por ejemplo `D:\Aplicaciones\GeoOpen-Metadata`. La ruta puede
+tener espacios y tildes. No ejecute `iniciar.bat` desde dentro del ZIP: primero extraiga todo. No copie la
+carpeta `.venv` de otro equipo: se crea en cada equipo.
+
+Si trabaja con el código fuente, también sirve **Code → Download ZIP** en la página principal del repositorio y
+entrar a la carpeta `aplicacion-web`.
 
 ### 3. Primer arranque
 

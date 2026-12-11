@@ -8,7 +8,7 @@ import webbrowser
 
 import uvicorn
 
-from . import igac
+from . import __version__, igac
 
 
 def _puerto_libre(preferido: int) -> int:
@@ -20,13 +20,13 @@ def _puerto_libre(preferido: int) -> int:
 
 
 def main() -> None:
-    args = argparse.ArgumentParser(description="Generador local de metadatos ISO 19139 para ortoimágenes")
+    args = argparse.ArgumentParser(description="GeoOpen-Metadata: generador local y gratuito de metadatos ISO 19139")
     args.add_argument("--puerto", type=int, default=8765)
     args.add_argument("--sin-navegador", action="store_true", help="No abrir el navegador automáticamente")
     opciones = args.parse_args()
     puerto = _puerto_libre(opciones.puerto)
     url = f"http://127.0.0.1:{puerto}/"
-    print(f"\n  Metadatos ISO 19139 de ortoimágenes\n  Abra {url} en su navegador (Ctrl+C para detener)\n")
+    print(f"\n  GeoOpen-Metadata {__version__}\n  Abra {url} en su navegador (Ctrl+C para detener)\n")
     if not opciones.sin_navegador:
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()
     igac.actualizar_en_segundo_plano()

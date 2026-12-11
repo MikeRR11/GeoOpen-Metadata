@@ -16,7 +16,7 @@ def cliente(tmp_path, monkeypatch):
 
 
 def test_pagina_y_catalogos(cliente):
-    assert "Metadatos ISO 19139" in cliente.get("/").text
+    assert "GeoOpen-Metadata" in cliente.get("/").text
     assert cliente.get("/app.js").status_code == 200
     opc = cliente.get("/api/opciones").json()
     assert len(opc["departamentos"]) == 33 and "originator" in opc["roles"]

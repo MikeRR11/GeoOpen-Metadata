@@ -27,7 +27,7 @@ from .validador import validar_xml
 
 WEB = Path(__file__).resolve().parent / "web"
 ANFITRIONES = {"127.0.0.1", "localhost", "[::1]", "testserver"}
-app = FastAPI(title="Metadatos ISO 19139 de ortoimágenes", version=__version__, docs_url=None, redoc_url=None)
+app = FastAPI(title="GeoOpen-Metadata", version=__version__, docs_url=None, redoc_url=None)
 
 
 class ErrorApi(Exception):
