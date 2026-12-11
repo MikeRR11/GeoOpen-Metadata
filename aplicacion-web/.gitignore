@@ -4,6 +4,8 @@ __pycache__/
 *.pyc
 # Datos de ejemplo y salidas generadas (se crean con scripts/crear_ejemplo.py)
 ejemplo/
+# Metadatos de terceros del catálogo ICDE (se descargan con scripts/descargar_referencias.py)
+referencia/
 # Perfiles de organización y datos locales
 perfil.json
 .metadatos-orto/

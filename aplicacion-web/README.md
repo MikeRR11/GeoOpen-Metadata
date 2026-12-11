@@ -7,8 +7,8 @@ esquemas XSD oficiales. La interfaz es web, pero todo corre en su equipo: el ser
 
 > **Guía rápida con imágenes:** [docs/instructivo.md](docs/instructivo.md) · **Descarga:** [última versión](https://github.com/MikeRR11/GeoOpen-Metadata/releases/latest)
 
-Parte del toolbox de ArcGIS Pro [Toolbox-Metadatos-ISO19139](https://github.com/MikeRR11/GeoOpen-Metadata/tree/toolbox-arcgis-pro)
-(que se conserva sin cambios en la rama `toolbox-arcgis-pro` de este repositorio) y usa como referencia de «metadato completo» los registros de ortoimágenes del
+Parte del toolbox de ArcGIS Pro [Toolbox-Metadatos-ISO19139](https://github.com/MikeRR11/Toolbox-Metadatos-ISO19139) (repositorio aparte) y usa como
+referencia de «metadato completo» los registros de ortoimágenes publicados en el
 [catálogo de la ICDE](https://metadatos.icde.gov.co/geonetwork).
 
 ## Requisitos

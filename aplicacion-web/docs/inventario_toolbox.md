@@ -1,6 +1,6 @@
 # Inventario del toolbox `Generacion Metadatos.pyt` (parte de ortoimágenes)
 
-Fuente leída: <https://github.com/MikeRR11/GeoOpen-Metadata/tree/toolbox-arcgis-pro> (rama `toolbox-arcgis-pro`; solo lectura, no se modificó).
+Fuente leída: <https://github.com/MikeRR11/Toolbox-Metadatos-ISO19139> (repositorio del toolbox; solo lectura, no se modificó).
 Funciones revisadas: comunes (líneas 27073–27460), `ORTO_*` y `Metadato_Orto` (28806–30125) y la parte MDT
 (27466–28435) para confirmar que no hay elementos compartidos que se pierdan.
 

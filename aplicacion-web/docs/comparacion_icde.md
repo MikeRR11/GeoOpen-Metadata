@@ -8,7 +8,8 @@ Catálogo GeoNetwork de la ICDE: <https://metadatos.icde.gov.co/geonetwork>. Sol
   Elasticsearch (`ortoimagen OR ortofotomosaico OR ortofoto`): 3 323 resultados.
 - Descarga en ISO 19139 (comprobada): `GET /geonetwork/srv/api/records/{uuid}/formatters/xml`.
 
-`scripts/descargar_referencias.py` repite ambas cosas. Los 8 registros están en `referencia/`:
+`scripts/descargar_referencias.py` repite ambas cosas y guarda los 8 registros en `referencia/`. No se incluyen en
+el repositorio porque son metadatos de terceros; el script los descarga del catálogo público:
 
 | Archivo `icde_…` | Título | Tipo | XSD ISO 19139 |
 |------------------|--------|------|---------------|

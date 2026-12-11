@@ -16,15 +16,23 @@ VALIDOS = ["icde_f1a61808-ccf3-415f-acb0-e47db72a817f.xml", "icde_7e971438-2a9e-
 GML31 = ["icde_23c5af29-06eb-4571-b46a-70fffc477047.xml", "icde_a39429d5-37e7-4e2d-91ab-f14083bd7ada.xml"]
 
 
+def _referencia(nombre: str) -> Path:
+    """Registro del ICDE; no va en el repositorio: se descarga con scripts/descargar_referencias.py."""
+    ruta = REFERENCIA / nombre
+    if not ruta.is_file():
+        pytest.skip("Sin registros del ICDE: python scripts/descargar_referencias.py")
+    return ruta
+
+
 @pytest.mark.parametrize("nombre", VALIDOS)
 def test_referencias_icde_validas(nombre):
-    rep = validar_xml(REFERENCIA / nombre)
+    rep = validar_xml(_referencia(nombre))
     assert rep.valido and rep.valido_xsd, [h.mensaje for h in rep.hallazgos]
 
 
 @pytest.mark.parametrize("nombre", GML31)
 def test_referencias_icde_con_gml31_se_reportan(nombre):
-    rep = validar_xml(REFERENCIA / nombre)
+    rep = validar_xml(_referencia(nombre))
     assert not rep.valido_xsd
     assert all("gml31:" in h.mensaje for h in rep.hallazgos if h.nivel == "error")
     assert any("GML 3.2" in h.mensaje for h in rep.hallazgos if h.nivel == "advertencia")

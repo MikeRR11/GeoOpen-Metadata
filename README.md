@@ -49,12 +49,11 @@ sin enviar ningún dato suyo.
 
 ## Qué hay en este repositorio
 
-| Rama | Contenido | Requiere ArcGIS |
-|---|---|---|
-| [`main`](https://github.com/MikeRR11/GeoOpen-Metadata/tree/main) (esta) | **GeoOpen-Metadata**, la aplicación web local, en la carpeta [`aplicacion-web`](aplicacion-web) | No |
-| [`toolbox-arcgis-pro`](https://github.com/MikeRR11/GeoOpen-Metadata/tree/toolbox-arcgis-pro) | El toolbox de ArcGIS Pro original (`Generacion Metadatos.pyt`): metadato de ortoimagen y MDT | Sí |
+La aplicación está en la carpeta [`aplicacion-web`](aplicacion-web). Se probó en un caso práctico real de
+ortoimagen, MDT y base de datos vectorial.
 
-GeoOpen-Metadata nace de ese toolbox, que se conserva sin cambios en su rama.
+Si trabaja con ArcGIS Pro, el toolbox anterior del mismo autor (`Generacion Metadatos.pyt`, metadato de ortoimagen y
+MDT) está en su propio repositorio: [Toolbox-Metadatos-ISO19139](https://github.com/MikeRR11/Toolbox-Metadatos-ISO19139).
 
 ## ¿Algo no funciona o falta?
 
