@@ -5,8 +5,8 @@ terreno (MDT), modelo digital de superficie (MDS) y base de datos vectorial (GDB
 esquemas XSD oficiales. La interfaz es web, pero todo corre en su equipo: el servidor solo escucha en
 `127.0.0.1` y lee la ortoimagen y el polígono límite por su ruta local. Nada se sube a internet.
 
-Parte del toolbox de ArcGIS Pro [Toolbox-Metadatos-ISO19139](https://github.com/MikeRR11/Toolbox-Metadatos-ISO19139)
-(que no se modifica) y usa como referencia de «metadato completo» los registros de ortoimágenes del
+Parte del toolbox de ArcGIS Pro [Toolbox-Metadatos-ISO19139](https://github.com/MikeRR11/Toolbox-Metadatos-ISO19139/tree/toolbox-arcgis-pro)
+(que se conserva sin cambios en la rama `toolbox-arcgis-pro` de este repositorio) y usa como referencia de «metadato completo» los registros de ortoimágenes del
 [catálogo de la ICDE](https://metadatos.icde.gov.co/geonetwork).
 
 ## Requisitos
