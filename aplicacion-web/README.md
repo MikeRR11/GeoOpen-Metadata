@@ -1,7 +1,7 @@
 # Metadatos ISO 19139 de ortoimagen, MDT y GDB vectorial — aplicación web local
 
-Genera el metadato **ISO 19139 / ISO 19115** y su PDF para tres productos —ortoimagen, modelo digital de
-terreno (MDT) y base de datos vectorial (GDB o GeoPackage)— sin ArcGIS ni `arcpy`, y lo valida contra los
+Genera el metadato **ISO 19139 / ISO 19115** y su PDF para cuatro productos —ortoimagen, modelo digital de
+terreno (MDT), modelo digital de superficie (MDS) y base de datos vectorial (GDB o GeoPackage)— sin ArcGIS ni `arcpy`, y lo valida contra los
 esquemas XSD oficiales. La interfaz es web, pero todo corre en su equipo: el servidor solo escucha en
 `127.0.0.1` y lee la ortoimagen y el polígono límite por su ruta local. Nada se sube a internet.
 
@@ -11,25 +11,70 @@ Parte del toolbox de ArcGIS Pro [Toolbox-Metadatos-ISO19139](https://github.com/
 
 ## Requisitos
 
-- Windows 10 u 11.
-- Python 3.10 o superior (probado con 3.14). Durante la instalación de Python marque «Add python.exe to PATH».
-- Conexión a internet **solo la primera vez**, para instalar las dependencias. Después funciona sin conexión.
+| | |
+|---|---|
+| Sistema | Windows 10 u 11 de 64 bits. No necesita permisos de administrador. |
+| Python | 3.12, 3.13, 3.14 o 3.15 de 64 bits (recomendado **3.14**). El Python 2.7 de ArcGIS y las versiones anteriores a 3.12 no sirven, pero pueden quedarse instalados: la aplicación elige sola una versión compatible. |
+| ArcGIS | No hace falta. |
+| Internet | Solo la primera vez, para descargar las dependencias (unos 100 MB). Después funciona sin conexión. |
+| Espacio en disco | Unos 350 MB para el entorno `.venv`. |
 
-## Instalación y arranque
+## Instalación
 
-Doble clic en **`iniciar.bat`**, o desde una terminal en la carpeta del proyecto:
+### 1. Instalar Python (si el equipo no tiene 3.12 o superior)
+
+Para saber qué versiones tiene, abra PowerShell y ejecute:
 
 ```powershell
-.\iniciar.bat
+py --list
 ```
 
-La primera vez crea el entorno (`.venv`) e instala las dependencias; luego arranca el servidor y abre
-<http://127.0.0.1:8765/> en el navegador. Para detenerlo, cierre la ventana o pulse `Ctrl+C`.
+Si no aparece 3.12, 3.13, 3.14 o 3.15 (o el comando no existe):
 
-Instalación manual equivalente:
+1. Descargue **Python 3.14, Windows installer (64-bit)** desde <https://www.python.org/downloads/windows/>.
+2. En la primera pantalla del instalador marque **«Add python.exe to PATH»** y pulse **Install Now**.
+   La instalación es por usuario y no pide administrador.
+
+### 2. Copiar la aplicación
+
+Copie la carpeta completa de la aplicación donde quiera, por ejemplo `D:\Aplicaciones\Metadatos ISO`.
+La ruta puede tener espacios y tildes. No copie la carpeta `.venv` de otro equipo: se crea en cada equipo.
+
+### 3. Primer arranque
+
+Doble clic en **`iniciar.bat`**. La primera vez:
+
+1. Busca un Python compatible (prefiere 3.14) y crea el entorno `.venv` dentro de la carpeta.
+2. Descarga e instala las dependencias en las versiones exactas de `requirements.txt` (de 1 a 5 minutos
+   según la conexión). El detalle queda en `.venv\instalacion.log`.
+3. Arranca el servidor y abre <http://127.0.0.1:8765/> en el navegador.
+
+Las siguientes veces arranca en unos segundos y sin internet. Para detener la aplicación cierre la ventana
+negra o pulse `Ctrl+C` en ella; cerrar la pestaña del navegador no la detiene.
+
+Opciones, desde una terminal en la carpeta: `.\iniciar.bat --puerto 9000` cambia el puerto (si el 8765 está
+ocupado se usa el siguiente libre) y `.\iniciar.bat --sin-navegador` no abre el navegador.
+
+### Qué hace `iniciar.bat` si algo falla
+
+En cada arranque comprueba el entorno y lo repara solo; ante cualquier error la ventana queda abierta con el
+motivo.
+
+| Situación | Qué hace |
+|---|---|
+| La instalación se cortó (se cayó internet, se cerró la ventana) | Al volver a ejecutarlo, completa la instalación. |
+| No hay internet o la red usa proxy | Lo dice. Con proxy, configúrelo y vuelva a ejecutarlo desde PowerShell en la carpeta: `$env:HTTPS_PROXY = "http://usuario:clave@proxy:puerto"; .\iniciar.bat` |
+| No hay Python compatible | Indica cuál instalar y desde dónde. |
+| `.venv` se creó con un Python no compatible | Lo borra y lo vuelve a crear. |
+| Cambió `requirements.txt` (nueva versión de la aplicación) | Instala las versiones nuevas. |
+| La aplicación se detiene con un error | Deja el detalle en pantalla. |
+
+Si aun así algo queda mal, borre la carpeta `.venv` y ejecute `iniciar.bat` de nuevo: se reinstala desde cero.
+
+### Instalación manual (equivalente)
 
 ```powershell
-py -3 -m venv .venv
+py -3.14 -m venv .venv
 ```
 
 ```powershell
@@ -40,7 +85,16 @@ py -3 -m venv .venv
 .venv\Scripts\python -m metadatos_orto
 ```
 
-Opciones: `--puerto 9000` para cambiar el puerto, `--sin-navegador` para no abrir el navegador.
+### Actualizar la aplicación
+
+Reemplace los archivos de la carpeta y conserve o borre `.venv`, como prefiera: `iniciar.bat` detecta si
+cambiaron las dependencias e instala lo necesario. Los datos de la organización, los contactos guardados y
+la copia de la división político-administrativa están en `%USERPROFILE%\.metadatos-orto` y no se pierden.
+
+### Desinstalar
+
+Borre la carpeta de la aplicación y, si quiere eliminar también los datos guardados, la carpeta
+`%USERPROFILE%\.metadatos-orto`.
 
 ## Uso
 
@@ -83,7 +137,7 @@ licencia, propósito, palabras clave, categorías, procesamiento, sensor) en
 `%USERPROFILE%\.metadatos-orto\perfil.json`; se carga solo al abrir la aplicación. Los datos del producto
 (rutas, ubicación, fechas, título, resumen) no se guardan.
 
-### Los tres productos
+### Los productos
 
 Arriba del formulario se elige el producto; el formulario muestra solo los campos que le corresponden y
 cambia los valores por defecto (propósito, palabras clave, categoría ISO, formato).
@@ -105,7 +159,7 @@ capas con colores por tema (no usa la simbología `.stylx` de ArcGIS) y su PDF s
 Cuando el producto no cubre un municipio o un centro poblado sino un sitio puntual (un portal de túnel, un
 tramo de vía, una mina), en «Tipo de ubicación» se elige **Proyecto** y se escribe solo el nombre del
 proyecto. Departamento y municipio se mantienen como
-contexto. Vale para los tres productos y cambia lo siguiente:
+contexto. Vale para todos los productos y cambia lo siguiente:
 
 - **Textos propuestos.** Título, resumen, propósito, linaje y palabras clave de lugar se redactan para el
   proyecto, sin escribirlos a mano. Ejemplo de título: «Ortoimagen. Proyecto Portal de salida
