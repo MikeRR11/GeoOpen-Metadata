@@ -453,19 +453,26 @@ function aplicarUbicacion() {
 $("#tipo-ubicacion").addEventListener("change", () => { aplicarUbicacion(); if (ultimoAnalisis) pintarAnalisis(ultimoAnalisis); });
 
 // ------------------------------------------------------------------ DIVIPOLA
+// Dos cargas pueden solaparse (al restaurar el borrador y al ubicar desde el límite): cada una reemplaza la lista
+// completa al terminar y conserva la selección actual, así nunca se duplican las opciones.
+function reemplazarOpciones(sel, vacia, items) {
+  const actual = sel.value;
+  sel.innerHTML = opcion("", vacia) + items.join("");
+  if (actual && [...sel.options].some((o) => o.value === actual)) sel.value = actual;
+}
 async function cargarMunicipios(depto) {
   const mun = form.elements.municipio, cp = form.elements.centro_poblado;
-  mun.innerHTML = opcion("", "(todo el departamento)"); cp.innerHTML = opcion("", "(todo el municipio)");
+  reemplazarOpciones(mun, "(todo el departamento)", []); reemplazarOpciones(cp, "(todo el municipio)", []);
   if (!depto) return;
   const lista = await api(`/api/divipola/municipios?depto=${encodeURIComponent(depto)}`);
-  mun.insertAdjacentHTML("beforeend", lista.map((m) => opcion(m.codigo, `${m.codigo} · ${m.nombre}`)).join(""));
+  reemplazarOpciones(mun, "(todo el departamento)", lista.map((m) => opcion(m.codigo, `${m.codigo} · ${m.nombre}`)));
 }
 async function cargarCentros(mpio) {
   const cp = form.elements.centro_poblado;
-  cp.innerHTML = opcion("", "(todo el municipio)");
+  reemplazarOpciones(cp, "(todo el municipio)", []);
   if (!mpio) return;
   const lista = await api(`/api/divipola/centros?mpio=${encodeURIComponent(mpio)}`);
-  cp.insertAdjacentHTML("beforeend", lista.map((c) => opcion(c.codigo, `${c.codigo} · ${c.nombre}${c.cabecera ? " (cabecera municipal)" : ""}`)).join(""));
+  reemplazarOpciones(cp, "(todo el municipio)", lista.map((c) => opcion(c.codigo, `${c.codigo} · ${c.nombre}${c.cabecera ? " (cabecera municipal)" : ""}`)));
 }
 form.elements.departamento.addEventListener("change", (e) => cargarMunicipios(e.target.value));
 form.elements.municipio.addEventListener("change", (e) => cargarCentros(e.target.value));
