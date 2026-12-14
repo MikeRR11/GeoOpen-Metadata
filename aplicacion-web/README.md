@@ -11,6 +11,11 @@ Parte del toolbox de ArcGIS Pro [Toolbox-Metadatos-ISO19139](https://github.com/
 referencia de «metadato completo» los registros de ortoimágenes publicados en el
 [catálogo de la ICDE](https://metadatos.icde.gov.co/geonetwork).
 
+La **norma** es internacional (ISO 19115 / ISO 19139, validada contra los XSD oficiales). El **contenido** que se
+propone (textos, ubicaciones del IGAC, MAGNA-SIRGAS y Resolución IGAC 471 de 2020) sigue la práctica colombiana de
+la ICDE. Fuera de Colombia el XML sigue siendo válido, pero conviene adaptar esos textos; vea
+[Normas y alcance](../README.md#normas-y-alcance).
+
 ## Requisitos
 
 | | |
