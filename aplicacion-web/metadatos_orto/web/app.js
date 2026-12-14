@@ -607,7 +607,8 @@ async function redactarDeclaracion(forzar = false) {
   const campo = form.elements.declaracion_calidad, est = $("#estado-declaracion");
   const reemplazable = () => forzar || !campo.value.trim() || campo.value === declaracionAuto;
   if (!reemplazable()) return;
-  if ([1, 2].some((n) => faltan(n).length)) { estado(est, "Complete los pasos 1 y 2 para redactarla."); return; }
+  const pendientes = [1, 2].flatMap((n) => faltan(n).map(([, rotulo]) => `${rotulo} (paso ${n})`));
+  if (pendientes.length) { estado(est, `Para redactarla falta: ${pendientes.join(", ")}.`); return; }
   estado(est, "Redactando…");
   try {
     const p = await api(`${API_PRODUCTO[producto()]}/proponer`, leerFormulario());
@@ -669,7 +670,7 @@ $("#btn-perfil").addEventListener("click", async (e) => {
 $("#btn-limpiar").addEventListener("click", () => {
   if (!confirm("¿Borrar todo lo escrito en el formulario?\n(El perfil guardado de la organización se conserva.)")) return;
   borradorListo = false;
-  try { localStorage.removeItem(CLAVE_PROCESAMIENTO); } catch { /* sin almacenamiento */ }
+  try { localStorage.removeItem(CLAVE_PROCESAMIENTO); localStorage.removeItem(CLAVE_AUTO); } catch { /* sin almacenamiento */ }
   clearTimeout(esperaBorrador);
   localStorage.removeItem(CLAVE_BORRADOR);
   history.replaceState(null, "", "#paso-1");
@@ -740,6 +741,7 @@ function montarEditor(caja, r, raster) {
     <div class="editor-barra">
       <div class="segmentos" role="tablist" aria-label="Vista del metadato">
         <button type="button" role="tab" aria-selected="true" data-v="doc">Documento (como el PDF)</button>
+        <button type="button" role="tab" aria-selected="false" data-v="pdf">PDF</button>
         <button type="button" role="tab" aria-selected="false" data-v="xml">XML</button>
       </div>
       <label class="ir-seccion">Ir a <select data-a="secciones" aria-label="Ir a la sección"></select></label>
@@ -748,12 +750,16 @@ function montarEditor(caja, r, raster) {
     <p class="ayuda doc-ayuda">Haga clic en cualquier valor para corregirlo. Los rótulos son los del PDF; lo marcado «solo lectura» se calcula al generar el PDF.
       Para agregar o quitar elementos use la vista XML.</p>
     <div class="hoja-marco" data-panel="doc"><article class="hoja" aria-label="Metadato con el diseño del PDF"><p class="doc-vacio">Cargando…</p></article></div>
+    <div class="pdf-marco oculto" data-panel="pdf">
+      <p class="aviso oculto" data-a="pdf-aviso"></p>
+      <iframe class="visor-pdf" title="Vista previa del PDF del metadato" data-a="visor"></iframe>
+    </div>
     <textarea class="xml oculto" data-panel="xml" spellcheck="false" aria-label="XML del metadato"></textarea>
     <div class="acciones-linea editor-acciones">
       <button type="button" class="principal" data-a="guardar" disabled>Guardar cambios</button>
-      <button type="button" class="sec" data-a="descartar" disabled>Descartar cambios</button>
+      <button type="button" class="sec" data-a="pdf">Generar PDF</button>
       <button type="button" class="sec" data-a="validar">Validar</button>
-      <button type="button" class="sec" data-a="pdf">Generar solo el PDF</button>
+      <button type="button" class="sec" data-a="descartar" disabled>Descartar cambios</button>
       <a class="boton sec oculto" target="_blank" rel="noopener" data-a="ver">Ver PDF</a>
       <button type="button" class="enlace" data-a="copiar">Copiar XML</button>
       <span class="tenue" data-a="estado" role="status" aria-live="polite"></span></div>
@@ -764,13 +770,30 @@ function montarEditor(caja, r, raster) {
   const cambios = new Map();
   area.value = xml;
   const pendiente = () => cambios.size > 0 || xml !== guardado || area.value !== xml;
+  let rutaPdf = r.ruta_pdf || "", pdfAlDia = Boolean(r.ruta_pdf); // ¿el PDF incluye lo último guardado?
   const actualizar = () => {
     const n = cambios.size, p = pendiente();
     b("guardar").disabled = !p; b("descartar").disabled = !p;
     b("contador").textContent = n ? `${n} valor${n === 1 ? "" : "es"} modificado${n === 1 ? "" : "s"} sin guardar` : p ? "Cambios sin guardar" : "";
+    b("pdf").textContent = p ? "Guardar y actualizar PDF" : rutaPdf ? "Actualizar PDF" : "Generar PDF";
+    const aviso = p ? "El PDF no incluye los cambios sin guardar: pulse «Guardar y actualizar PDF» para verlos aquí."
+      : rutaPdf && !pdfAlDia ? "El PDF es anterior a los últimos cambios guardados: pulse «Actualizar PDF»." : "";
+    b("pdf-aviso").textContent = aviso;
+    b("pdf-aviso").classList.toggle("oculto", !aviso);
   };
-  const verPdf = (ruta) => { b("ver").href = `/api/pdf?ruta=${encodeURIComponent(ruta)}&t=${Date.now()}`; b("ver").classList.remove("oculto"); };
+  const urlPdf = () => `/api/pdf?ruta=${encodeURIComponent(rutaPdf)}&t=${Date.now()}`;
+  const verPdf = (ruta) => {
+    rutaPdf = ruta;
+    b("ver").href = urlPdf(); b("ver").classList.remove("oculto");
+    if (vista === "pdf") b("visor").src = `${b("ver").href}#navpanes=0&view=FitH`;
+  };
   if (r.ruta_pdf) verPdf(r.ruta_pdf);
+  async function generarPdf() {
+    const p = await api("/api/xml/pdf", { ruta: r.ruta_xml, raster: (typeof raster === "function" ? raster() : raster) || "" });
+    pdfAlDia = true;
+    verPdf(p.ruta_pdf);
+    return p;
+  }
 
   async function cargarDocumento() {
     const d = await api("/api/xml/documento", { contenido: xml });
@@ -813,14 +836,19 @@ function montarEditor(caja, r, raster) {
   };
   async function cambiarVista(nueva) {
     if (nueva === vista) return;
+    // al salir del XML con cambios, el documento se vuelve a armar con ellos
+    if (vista === "xml" && area.value !== xml) { const previo = xml; xml = area.value; try { await cargarDocumento(); } catch (e) { xml = previo; throw e; } }
     if (nueva === "xml") { await aplicarCambios(); area.value = xml; }
-    else if (area.value !== xml) { const previo = xml; xml = area.value; try { await cargarDocumento(); } catch (e) { xml = previo; throw e; } }
+    // la primera vez que se pide la vista PDF se genera (del XML guardado; no escribe el XML)
+    if (nueva === "pdf" && !rutaPdf) { estado(est, "Generando el PDF…"); await generarPdf(); }
     vista = nueva;
     $$("[data-v]", caja).forEach((t) => t.setAttribute("aria-selected", String(t.dataset.v === vista)));
     $(".hoja-marco", caja).classList.toggle("oculto", vista !== "doc");
+    $(".pdf-marco", caja).classList.toggle("oculto", vista !== "pdf");
     area.classList.toggle("oculto", vista !== "xml");
     $(".ir-seccion", caja).classList.toggle("oculto", vista !== "doc");
     $(".doc-ayuda", caja).classList.toggle("oculto", vista !== "doc");
+    if (vista === "pdf") b("visor").src = `${urlPdf()}#navpanes=0&view=FitH`;
     estado(est, "");
   }
   $$("[data-v]", caja).forEach((t) => t.addEventListener("click", () =>
@@ -834,9 +862,11 @@ function montarEditor(caja, r, raster) {
     const contenido = await textoActual();
     const g = await api("/api/xml/guardar", { ruta: r.ruta_xml, contenido });
     guardado = contenido;
+    pdfAlDia = false;
     $$(".editado", hoja).forEach((x) => x.classList.remove("editado"));
     rep.innerHTML = pintarReporte(g.reporte);
-    estado(est, "Cambios guardados en el XML. Genere el PDF de nuevo para que los incluya.", "ok-texto");
+    estado(est, `Cambios guardados en el XML.${rutaPdf ? " Pulse «Actualizar PDF» para que el PDF los incluya." : ""}${
+      r.desde_formulario ? " Si vuelve a generar desde el formulario, estas correcciones se reemplazan." : ""}`, "ok-texto");
   };
   b("guardar").addEventListener("click", (e) => accion(e.target, "Guardando…", guardar));
   b("descartar").addEventListener("click", (e) => accion(e.target, "Descartando…", async () => {
@@ -845,14 +875,14 @@ function montarEditor(caja, r, raster) {
     await cargarDocumento();
     estado(est, "Cambios descartados.");
   }));
-  b("pdf").addEventListener("click", (e) => accion(e.target, "Generando el PDF…", async () => {
-    if (pendiente()) {
-      if (!confirm("Hay cambios sin guardar.\n\n¿Guardarlos y generar el PDF con ellos?")) return estado(est, "Hay cambios sin guardar.");
-      await guardar();
-    }
-    const p = await api("/api/xml/pdf", { ruta: r.ruta_xml, raster: (typeof raster === "function" ? raster() : raster) || "" });
-    verPdf(p.ruta_pdf);
-    estado(est, `PDF generado: ${p.ruta_pdf}${p.advertencias.length ? " — " + p.advertencias.join(" ") : ""}`);
+  // Un solo paso: guarda lo editado (si hay) y vuelve a sacar el PDF, que se ve en la pestaña PDF.
+  b("pdf").addEventListener("click", (e) => accion(e.target, "Actualizando el PDF…", async () => {
+    const habiaCambios = pendiente();
+    if (habiaCambios) await guardar();
+    const p = await generarPdf();
+    const enVista = vista === "pdf" ? "" : " Véalo en la pestaña PDF.";
+    estado(est, `${habiaCambios ? "Cambios guardados y PDF actualizado." : "PDF actualizado."}${enVista}${
+      p.advertencias.length ? " — " + p.advertencias.join(" ") : ""}`, "ok-texto");
   }));
   b("copiar").addEventListener("click", (e) => accion(e.target, "", async () => {
     await navigator.clipboard.writeText(await textoActual());
@@ -864,16 +894,17 @@ function pintarResultado(r) {
   const caja = $("#resultado");
   const avisos = r.advertencias.map((a) => `<p class="aviso">${esc(a)}</p>`).join("");
   const mini = r.ruta_miniatura ? `<img class="mini" alt="Miniatura de la ortoimagen" src="/api/miniatura?ruta=${encodeURIComponent(r.ruta_miniatura)}&t=${Date.now()}">` : "";
-  caja.innerHTML = `<h2>Metadato generado</h2>
-    <div class="dos-col"><div>
+  // Cabecera compacta: veredicto, archivos y miniatura en poco alto, para que el documento editable quede a la vista.
+  caja.innerHTML = `<div class="resultado-cab"><div class="resultado-txt">
+      <h2>Metadato generado</h2>
       ${pintarReporte(r.reporte)}${avisos}
-      <details class="archivos"><summary>Archivos generados</summary>
-        <p class="rutas">${esc(r.ruta_xml)}${r.ruta_miniatura ? `<br>${esc(r.ruta_miniatura)}` : ""}${r.ruta_pdf ? `<br>${esc(r.ruta_pdf)}` : ""}</p></details>
-      <div class="acciones-linea"><button type="button" class="sec" id="btn-abrir">Abrir carpeta de salida</button></div>
+      <div class="acciones-linea resultado-archivos"><button type="button" class="sec" id="btn-abrir">Abrir carpeta de salida</button>
+        <details class="archivos"><summary>Archivos generados</summary>
+          <p class="rutas">${esc(r.ruta_xml)}${r.ruta_miniatura ? `<br>${esc(r.ruta_miniatura)}` : ""}${r.ruta_pdf ? `<br>${esc(r.ruta_pdf)}` : ""}</p></details></div>
     </div>${mini}</div>
     <div class="caja-editor"></div>`;
   const raster = (producto() === "gdb" ? form.elements.gdb : form.elements.raster).value.trim();
-  montarEditor($(".caja-editor", caja), r, raster);
+  montarEditor($(".caja-editor", caja), { ...r, desde_formulario: true }, raster);
   $("#btn-abrir").addEventListener("click", () => api("/api/abrir", { ruta: r.ruta_xml }).catch((e) => alert(e.message)));
   caja.classList.remove("oculto");
   if (matchMedia("(min-width: 1280px)").matches) { caja.scrollTop = 0; $(".asistente").scrollIntoView({ behavior: suave(), block: "start" }); }
@@ -961,5 +992,42 @@ document.addEventListener("click", async (e) => {
   } catch (err) { estado(aviso, err.message, "fallo"); } finally { ocupado(b, false); }
 });
 for (const nombre of ["raster", "gdb", "limite"]) form.elements[nombre].addEventListener("change", analizar);
+
+// ------------------------------------------------------------------ llenado automático desde la ruta del insumo
+// Al indicar el insumo se proponen la carpeta de salida (junto al insumo) y, si el nombre trae una fecha AAAAMMDD
+// (Orto10_15806_20250315.tif, Carto2000_15759006_20250225.gdb), la fecha del vuelo. Solo se llenan campos vacíos
+// o que aún tienen el valor propuesto antes: lo escrito a mano nunca se reemplaza.
+const CLAVE_AUTO = "metadatos-insumo-auto";
+let auto = {};
+try { auto = JSON.parse(localStorage.getItem(CLAVE_AUTO)) || {}; } catch { /* sin almacenamiento */ }
+const unirRuta = (carpeta, nombre) => `${carpeta}${/[\\/]$/.test(carpeta) ? "" : carpeta.includes("/") && !carpeta.includes("\\") ? "/" : "\\"}${nombre}`;
+function fechaDelNombre(ruta) {
+  const nombre = ruta.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+  const m = nombre.match(/(?:^|\D)((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)/);
+  if (!m) return "";
+  const iso = `${m[1]}-${m[2]}-${m[3]}`, d = new Date(`${iso}T00:00:00`);
+  return d.getDate() === Number(m[3]) && d <= new Date() ? iso : ""; // descarta 31/02 y fechas futuras
+}
+function proponerDesdeInsumo() {
+  const ruta = valor(producto() === "gdb" ? "gdb" : "raster");
+  if (!ruta) return;
+  const llenados = [];
+  const salida = form.elements.carpeta_salida;
+  if (!salida.value.trim() || salida.value === auto.carpeta) {
+    salida.value = auto.carpeta = unirRuta(carpetaDe(ruta.replace(/[\\/]+$/, "")), "metadatos");
+    llenados.push("la carpeta de salida (junto al insumo)");
+  }
+  const fecha = fechaDelNombre(ruta), campoFecha = form.elements.fecha_vuelo;
+  if (fecha && (!campoFecha.value || campoFecha.value === auto.fecha)) {
+    campoFecha.value = auto.fecha = fecha;
+    llenados.push(`la ${TEXTOS_PRODUCTO[producto()].fecha.toLowerCase()} (del nombre del archivo)`);
+  }
+  try { localStorage.setItem(CLAVE_AUTO, JSON.stringify(auto)); } catch { /* sin almacenamiento */ }
+  if (!llenados.length) return;
+  estado($("#estado"), `Se propuso ${llenados.join(" y ")}. Verifíquelo.`);
+  guardarBorrador();
+  repintar();
+}
+for (const nombre of ["raster", "gdb"]) form.elements[nombre].addEventListener("change", proponerDesdeInsumo);
 
 iniciar().catch((e) => estado($("#estado"), `No se pudo iniciar la interfaz: ${e.message}`, "fallo"));
