@@ -59,7 +59,7 @@
         <select name="capa_limite"></select>
       </label>
       <label class="campo">Carpeta de salida <span class="req">*</span>
-        <span class="ruta"><input name="carpeta_salida" type="text" placeholder="D:\proyecto\metadatos (se crea si no existe)" spellcheck="false">
+        <span class="ruta"><input name="carpeta_salida" type="text" placeholder="se propone junto al insumo; se crea si no existe" spellcheck="false">
           <button type="button" class="sec" data-examinar="carpeta" data-para="carpeta_salida">Examinar…</button></span>
       </label>
       <div class="acciones-linea">
@@ -224,7 +224,7 @@
       <label class="casilla"><input name="identificador_uuid" type="checkbox"> Usar un UUID como identificador del metadato (como GeoNetwork/ICDE) en lugar del nombre del archivo</label>
       <label class="casilla"><input name="miniatura" type="checkbox"> Generar miniatura PNG junto al XML</label>
       <p class="ayuda" id="aviso-miniatura"></p>
-      <label class="casilla"><input name="pdf" type="checkbox"> Generar también el metadato en PDF</label>
+      <label class="casilla"><input name="pdf" type="checkbox" checked> Generar también el metadato en PDF</label>
       <p class="ayuda">El PDF usa el diseño de los metadatos PDF de ortoimagen, MDT y GDB e incluye la miniatura si se genera.</p>
     </div>
   </details>
